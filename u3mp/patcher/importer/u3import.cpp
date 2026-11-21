@@ -201,10 +201,15 @@ std::string fetch_data2(const std::string &dns, const std::string &ps3_elf, cons
 // do. Returns "" (the import goes on), or why the download did not give a usable folder.
 std::string ensure_data2(Args &a, const fs::path &data, const std::string &ps3_elf) {
     const fs::path own = data / "ps3-data2", usrdir = own / DATA2_ID / "USRDIR";
-    if (present(usrdir / "net18.bin") && data2_problems({S(own)}).empty()) {
-        a.ps3_u3.insert(a.ps3_u3.begin(), S(own));   // downloaded earlier (or left by an earlier launcher version)
-        log("game data: using the copy already on this PC (" + S(usrdir) + ")");
-        return "";
+    if (present(usrdir / "net18.bin")) {
+        const std::vector<std::string> stale = data2_problems({S(own)});
+        if (stale.empty()) {
+            a.ps3_u3.insert(a.ps3_u3.begin(), S(own));   // downloaded earlier (or left by an earlier launcher version)
+            log("game data: using the copy already on this PC (" + S(usrdir) + ")");
+            return "";
+        }
+        // an older download (for example a net18.bin version the recipe does not know): downloaded again below
+        log("game data: the copy on this PC is not used: " + join(stale, " / "));
     }
     const std::vector<std::string> problems = data2_problems(a.ps3_u3);
     if (problems.empty()) return "";

@@ -472,12 +472,14 @@ std::string Inputs::describe() const {
 // ------------------------------------------------------------------------------------------------ input checks
 namespace {
 std::set<std::string> accepted_net18_sha256() {
-    // the net18.bin versions the DC recipes accept (tools/dcconv/net18-versions.json), else the one they were made from
+    // the net18.bin versions the DC recipes accept (tools/dcconv/net18-versions.json, "accepted": {sha256: text}),
+    // else the one they were made from. The keys are the versions; a list of them is read too.
     std::set<std::string> out;
     if (auto v = try_json(tools_dir() / "dcconv" / "net18-versions.json"))
         if (const Value *a = v->get("accepted")) {
+            for (const auto &f : a->fields) out.insert(f.first);
             for (const Value &x : a->items) out.insert(x.s);
-            return out;
+            if (!out.empty()) return out;
         }
     try {
         const std::string gz = read_text(tools_dir() / "dcconv" / "dc-recipes.json.gz");
@@ -525,9 +527,10 @@ std::vector<std::string> full_import_problems(Inputs &inp) {
     note_read(d2 / "net18.bin");
     const std::string have = sha256_file(d2 / "net18.bin");
     if (!want.empty() && !want.count(have))
-        out.push_back("the game data folder " + S(d2) + " holds a net18.bin version this recipe does not know yet (sha256 " + have +
-                      "): the menus and modes cannot be converted from it. Report this hash so the version can be added; until then Uncharted 3 "
-                      "starts without multiplayer.");
+        out.push_back("the game data folder " + S(d2) + " holds a net18.bin version this recipe does not know (sha256 " + have +
+                      "): the menus and modes cannot be converted from it. Enter the community server DNS in \"Set up multiplayer\" and "
+                      "import again: the import then downloads the server's current game data. If that one is new too, report this hash so "
+                      "the version can be added; until then Uncharted 3 starts without multiplayer.");
     return out;
 }
 
