@@ -695,7 +695,11 @@ std::string lf_sha_raw(const fs::path &p) {
     return std::string(d.begin(), d.end());
 }
 
-std::string step_fingerprint(const Value &s) {
+// "fingerprint_inputs": ["data2/net18.bin", ...]: input files whose content the step's result depends on (kind/path of
+// the PS3 input folders); their sha256 joins the fingerprint, so the step runs again when the player's input changes
+// (netgame-order-119 and booster-table follow the server's net18.bin: a newer one gives another net game order).
+// Without inputs (the recipe's shipped fingerprints) only the code counts.
+std::string step_fingerprint(const Value &s, const Inputs *inp) {
     Value c = Value::object();
     for (const auto &[k, v] : s.fields)
         if (k.empty() || k[0] != '_') c.set(k, v);
@@ -716,6 +720,15 @@ std::string step_fingerprint(const Value &s) {
             h.update(d.data(), d.size());
         }
     }
+    if (inp)
+        for (const auto &x : val_list(s, "fingerprint_inputs")) {
+            const size_t k = x.find('/');
+            if (k == std::string::npos) continue;
+            const auto it = inp->ps3.find(x.substr(0, k));
+            const fs::path p = it == inp->ps3.end() ? fs::path() : it->second / P(x.substr(k + 1));
+            const std::string d = x + "=" + (!p.empty() && present(p) ? sha256_file(p) : std::string("-"));
+            h.update(d.data(), d.size());
+        }
     return h.hex();
 }
 
@@ -1222,7 +1235,7 @@ int rebuild_overlays(const RecipeArgs &a, const std::function<void(const std::st
             continue;
         }
         Value *rec = state.done(sid);
-        const std::string fp = step_fingerprint(s);
+        const std::string fp = step_fingerprint(s, &inp);
         if (rec && !rec->get("fp") && val_s(*rec, "status") == "ok") {
             rec->set("fp", str(fp));   // recorded by recipe <= 1.7.0 (no fingerprints)
             state.save();
@@ -1305,7 +1318,7 @@ int rebuild_overlays(const RecipeArgs &a, const std::function<void(const std::st
 namespace u3imp {
 std::vector<std::pair<std::string, std::string>> step_fingerprints() {
     std::vector<std::pair<std::string, std::string>> out;
-    for (const Value &s : load_steps([](const std::string &) {})) out.push_back({val_s(s, "id"), step_fingerprint(s)});
+    for (const Value &s : load_steps([](const std::string &) {})) out.push_back({val_s(s, "id"), step_fingerprint(s, nullptr)});
     return out;
 }
 }  // namespace u3imp
