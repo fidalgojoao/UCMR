@@ -1030,7 +1030,7 @@ overlay-port	wz-blowup-fiat-a.pak	6997f3ec583d7a93b9eded3a0de5fc5e8e58da3f004459
 overlay-mp	hero-london-ring.pak	fd32c3bb06cfba9d19f78e70d5cf0a618ec013c9f30de064daf32193fbea2c58	identical	ps4actor	f525859	disc	hero-london-ring	mp-sf3	0	{}	
 overlay-mp	hero-london.pak	168e9b3f73b4ca16d6c0eec036b7c42a6fe8492d8936c487ffc1129128c7deb5	identical	ps4actor	f525859	disc	hero-london	mp-sf3	0	{}	
 overlay-mp	mp-hero-ramses-bandana.pak	f38044d6e708b2202c5c1322ff733465e799d41d97e61394a70fdfffabe53510	identical	ps4actor	f525859	dlc-patch18/mp-hero-part-lion-mask.pak	mp-hero-ramses-bandana	mp-sf0	0	{"_rename": "mp-hero-ramses-bandana"}	
-overlay-mp	net.pak	15cf61b7fecc60b743f1bcd2f54c232d5233f2b1f3a8520c3aff0db5fac72a66	base	convert_net	f525859	pak23:	menu	-	0	{}	
+overlay-mp	net.pak	263fe2fc9cd7921bb2c1e06914d50352bb2e24c7e323def54d5afedbe29aaf77	identical	convert_net	f525859	pak23:	menu	-	0	{}	
 overlay-r3	pirate-armor-a-full-mp.pak	2cca0168d7cfc92afd45da4887100643d9133a0a1aefa799fcc89c5e2d6510c9	identical	ps4actor	f525859	disc	pirate-armor-all	mp	64	{"PS4ACTOR_SPREAD_MATS": "1", "_skel": "pirate-torso-all"}	cb3fix
 overlay-port	pirate-armor-a-full-mp.pak	e3ff55c77d0c7e5e2f62d121b1254525b4975ab6441fc5a3f4e0ab164600a757	identical	ps4actor	f525859	disc	pirate-armor-all	mp	64	{"PS4ACTOR_SPREAD_MATS": "1", "_skel": "pirate-torso-all"}	
 overlay-r3	ruby-garuda.pak	a82e771430e754c49ab45b22801e432500c547a744358f71093fc7878bc54327	identical	ps4actor	f525859	dlc-patch13	ruby-treasure-aa	graft	256	{}	cubefix

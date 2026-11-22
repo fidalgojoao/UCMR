@@ -38,7 +38,6 @@ std::string py_rstrip(const std::string &s);
 std::vector<std::string> py_splitlines(const std::string &s);
 
 int remove_lab(const std::vector<std::string> &argv);         // tools/fixes/no-lab/remove_lab.cpp
-int hud_mod_mips(const std::vector<std::string> &argv);       // tools/fixes/hud-mod-mips/limit_mod_mips.cpp
 int remove_rpcn_page(const std::vector<std::string> &argv);   // tools/fixes/no-rpcn-menu/remove_rpcn_page.cpp
 int world_levels(const std::vector<std::string> &argv);       // tools/fixes/world-levels/world_levels.cpp
 int netgame_order(const std::vector<std::string> &argv);      // tools/fixes/netgame-order/netgame_order.cpp

@@ -81,7 +81,6 @@ int wmain(int argc, wchar_t **argv) {
         if (step == "eula-pages") return u3::eula_pages(a);
         if (step == "lab-registration") return u3::lab_registration(a);
         if (step == "maps-batch-dc") return u3::maps_batch_dc(a);
-        if (step == "hud-mod-mips") return u3::hud_mod_mips(a);
         if (step == "pakinfo") return u3::pakinfo(a);
         std::fprintf(stderr, "usage: u3fix <step> [options] (the steps: see u3fix.cpp)\n");
         return 2;
