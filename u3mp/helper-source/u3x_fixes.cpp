@@ -34566,7 +34566,8 @@ U3X_FN uint32_t clamp_max(const uint8_t *p) {
 }
 // v7.237 issue 104: every playlist starts with 2 players (the server's playlist minimums, 4 to 6, kept PC rooms
 // waiting), as Uncharted 2's matchmaking does; the room still fills up to the playlist's maximum. Three Team Deathmatch
-// (its net games are of type 1: three teams of two) starts with 3, one player per team.
+// (its net games are of type 1: three teams of two) starts with 3, one player per team. v7.238: a co-op playlist (at
+// most 3 players: adventure, arena) starts with 1, as solo co-op does outside matchmaking.
 // TODO: (Tha14): attention to this as matchmaking was not fully tested at this point in time
 U3X_FN bool three_teams(const uint8_t *p, void *s) {
     const uint8_t *list = p ? rd<const uint8_t *>(p, 0x30) : nullptr;   // {count, pad, items of {net game name, weight}}
@@ -34580,7 +34581,7 @@ U3X_FN bool three_teams(const uint8_t *p, void *s) {
     return false;
 }
 U3X_FN uint32_t clamp_min(const uint8_t *p, uint32_t max, void *s) {
-    uint32_t v = three_teams(p, s) ? 3 : 2;   // v7.237 #104
+    uint32_t v = three_teams(p, s) ? 3 : max <= 3 ? 1 : 2;   // v7.237 #104; v7.238: co-op with 1
     if (v > max) v = max;
     return v;
 }
