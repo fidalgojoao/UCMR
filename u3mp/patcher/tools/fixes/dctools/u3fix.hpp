@@ -54,8 +54,6 @@ int registry_final(const std::vector<std::string> &argv);     // tools/fixes/pak
 int hair_key(const std::vector<std::string> &argv);           // tools/fixes/hat-chloe/apply_hair_key.cpp
 int levels(const std::vector<std::string> &argv);             // tools/fixes/pak23-levels/levels.cpp
 int actors(const std::vector<std::string> &argv);             // tools/fixes/actor33/build_actors.cpp
-int rebuild_am(const std::vector<std::string> &argv);          // tools/fixes/actor33/build_actors.cpp
-int install_am(const std::vector<std::string> &argv);          // tools/fixes/actor33/build_actors.cpp
 int convert_dc1(const std::vector<std::string> &argv);         // tools/fixes/dcconv/convert_dc1.cpp
 int dc_recipes(const std::vector<std::string> &argv);          // tools/fixes/dcconv/apply_recipes.cpp
 int sound_banks(const std::vector<std::string> &argv);         // tools/fixes/sound-banks/convert_banks.cpp

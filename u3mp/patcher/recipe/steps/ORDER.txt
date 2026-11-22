@@ -25,10 +25,7 @@ skin-textures
 coop-voice-fort
 hair-key
 eula-pages
-actor-materials
 coop-desc-fix
-hat-colour
-airport-igc2
 enemy-stall-option-defaults
 coop-audit-option-defaults
 coop-voice-all

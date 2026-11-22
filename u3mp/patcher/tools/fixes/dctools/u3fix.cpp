@@ -18,8 +18,6 @@
 //     hair-key          --project P [--also-hair-kind] [--apply] [net.bin]  (tools/fixes/hat-chloe)
 //     levels            <port|r2|r3> --project P --job J --ps4 D --ps3-* D [--apply] [--only RE] [--strict] [--jobs N] [--keep-work]   (tools/fixes/pak23-levels)
 //     actors            --project P --job J --ps4 D --ps3-disc D --ps3-update D --ps3-data2 D [--apply] [--overlays ...] [--only ...] [--allow-equivalent] [--jobs N]   (tools/fixes/actor33)
-//     rebuild-am        <am|hats|igc2> --project P --job J --ps4 D --ps3-disc D --ps3-update D --ps3-data2 D [--only a,b] [--jobs N]   (tools/fixes/actor33)
-//     install-am        <am|hats|igc2> --project P [--work DIR] [--only a,b] [--apply | --restore]   (tools/fixes/actor33)
 //     booster-table     --project P --net18 F [--apply]                       (tools/fixes/dctools/net_edits.cpp)
 //     pakinfo           PAK ... [--textures] [--noitems]             (dctools/ndpak.cpp, a maintainer check)
 //
@@ -63,8 +61,6 @@ int wmain(int argc, wchar_t **argv) {
         if (step == "hair-key") return u3::hair_key(a);
         if (step == "levels") return u3::levels(a);
         if (step == "actors") return u3::actors(a);
-        if (step == "rebuild-am") return u3::rebuild_am(a);
-        if (step == "install-am") return u3::install_am(a);
         if (step == "convert-dc1") return u3::convert_dc1(a);
         if (step == "dc-recipes") return u3::dc_recipes(a);
         if (step == "sound-banks") return u3::sound_banks(a);
