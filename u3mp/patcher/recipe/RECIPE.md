@@ -120,7 +120,9 @@ converted pak run once the conversion exists.
    1.30.0: the level, character and net.pak fix-up steps are converter rules, so each pak is written once, already
    fixed: `dctools/ps4stage.cpp` writes shadow-only flags on every shadow blocker, leaves the own-lightmap-UV flag off
    instance submeshes with zero-lightmap triangles, collapses Facility's far shell (Prototype360), swaps Fort's
-   stone-steps layers and gives the London train levels the retail sun; `plan.tsv` builds every Shade Arena spawner pak
+   stone-steps layers, gives the London train levels the retail sun and gives a PS3 blend from a normal map's blue
+   channel its grey blend map (`dctools/normal_blend.cpp`: the former in-step map-colors2 pass, which rebuilt the
+   finished pak; its vertex-colour and stripe cases matched no level and are not kept); `plan.tsv` builds every Shade Arena spawner pak
    from the shared 43-spawner source; `dctools/ps4mats.cpp` keeps the HUD mod icons' two largest mips; jobs.tsv's
    `am` rows build the character parts on retail material templates (the former actor-materials / hat-colour /
    airport-igc2 rebuilds). Steps removed: facility-collapse, skin-textures, borneo-water-jitter, map-colors-lightmap,

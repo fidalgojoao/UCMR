@@ -2,6 +2,7 @@
 #include "ps4stage.hpp"
 
 #include "collision.hpp"
+#include "normal_blend.hpp"
 #include "proc.hpp"
 #include "ps3fp.hpp"
 #include "ps4writer.hpp"
@@ -2197,6 +2198,26 @@ Bytes convert_once(const Pak &p, const std::string &stage, const Plan &plan, con
     }
 
     // ---------------- material / texture tables
+    // U3: a PS3 layer blend from a normal map's blue channel on a flat BlendMap gets that channel as its blend map
+    // (normal_blend.hpp); decided on the materials as they are written (the first of each name)
+    if (!g_u2) {
+        std::vector<MatW *> mats;
+        for (const std::string &n : names3)
+            if (std::none_of(mats.begin(), mats.end(), [&](const MatW *x) { return x->name == matrec[n].name; })) mats.push_back(&matrec[n]);
+        std::vector<nblend::Material> view;
+        for (const MatW *m : mats) {
+            nblend::Material v{m->name, m->rec.shader, m->rec.feats, {}};
+            for (const auto &b : m->binds) v.binds.push_back({b.param, b.e ? (has(b.param, "LightMap") ? b.shrt : short_of(b.e->path)) : b.shrt});
+            view.push_back(std::move(v));
+        }
+        for (const nblend::Blend &z : nblend::normal_blue_blends(p, view)) {
+            const std::string path_ = cook_prefix() + z.shrt + "/" + u3::fmt("%016llX", (unsigned long long)sidu(z.shrt)) + ".ndb";
+            const uint32_t hsh_ = sidu(after_prefix(path_));
+            const TexP e = add_texture_desc(path_, desc_bytes(hsh_, 1, 0x47, 0x01000000, z.mips, z.w, z.h, 3), z.texels, gtex_bytes(hsh_, 0x400, 4));
+            for (auto &b : mats[z.mat]->binds)
+                if (b.param == "g_tNdFetchBlendMap") b.e = e;
+        }
+    }
     std::vector<TexP> gtex;
     for (const std::string &n : names3)
         for (const auto &b : matrec[n].binds)

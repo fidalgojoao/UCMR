@@ -72,8 +72,6 @@ int eula_pages(const std::vector<std::string> &argv);          // tools/fixes/eu
 int lab_registration(const std::vector<std::string> &argv);      // tools/fixes/dctools/lab_reg.cpp
 bool net_is_ps3_order(const Dc &net, const std::string &net18);   // dctools/net_edits.cpp: netgame table in PS3 1.19 order
 int maps_batch_dc(const std::vector<std::string> &argv);         // tools/fixes/dctools/lab_reg.cpp
-// the level converter pass map-colors2 (tools/fixes/map-colors2/apply_mapcolor2.cpp): the fixed pak, or none
-std::optional<Bytes> map_colors2_pass(const Bytes &ps4, const std::string &pak, const Bytes &ps3, std::vector<std::vector<std::string>> *log);
 int pakinfo(const std::vector<std::string> &argv);            // dctools/ndpak.cpp: a pak's summary (as ndpak.py prints it)
 
 }  // namespace u3
