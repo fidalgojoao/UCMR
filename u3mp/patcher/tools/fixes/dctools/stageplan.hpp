@@ -121,5 +121,12 @@ std::vector<BundleTex> default_lightmaps(const fs::path &pak_dir);
 // of the texture at 'path' (same type and format as 'desc'), its top mips above max_w x max_h left out, when that is
 // larger than 'desc': desc / texels replaced, true.
 bool dict_texture(const fs::path &pak_dir, const std::string &path, uint32_t max_w, uint32_t max_h, Bytes &desc, Bytes &texels);
+// a texture of the dictionaries in dict_dir by its short path ('art/.../x-spec-mask.tga'): full cook path, VRAM_DESC
+// data (0x40 bytes) and texels, its top mips above max_w x max_h left out (2D textures only)
+struct DictTexture {
+    std::string path;
+    Bytes desc, texels;
+};
+std::optional<DictTexture> dict_texture_short(const fs::path &dict_dir, const std::string &shrt, uint32_t max_w, uint32_t max_h);
 
 }  // namespace u3::stage
