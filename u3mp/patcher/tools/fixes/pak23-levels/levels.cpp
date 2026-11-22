@@ -52,17 +52,9 @@ std::map<std::string, Row> g_emblem_stage;
 std::mutex g_actor_mu;
 std::map<std::pair<std::string, std::string>, std::vector<std::pair<std::string, Bytes>>> g_actors;   // (overlay, name) -> actors
 
-// The plan's sha256, or the one its note names as 'goty_sha256=<sha>': a Game of the Year disc without the DLC map packs
-// gives the DLC levels from goty-dlc.psarc, and a few of those sources differ from dlc-map1..4.psarc
-// (gompa-multi-shade-npc-ingame12: the GOTY copy already has the 43 spawners the shade-npc-paks step adds; that step
-// accepts it as it is)
-bool plan_sha(const Row &r, const std::string &h) {
-    if (h == r.at("sha256")) return true;
-    auto n = r.find("note");
-    if (n == r.end()) return false;
-    const size_t k = n->second.find("goty_sha256=");
-    return k != std::string::npos && n->second.compare(k + 12, 64, h) == 0 && h.size() == 64;
-}
+// The plan's sha256 (a Game of the Year disc without the DLC map packs gives the DLC levels from goty-dlc.psarc; every
+// row's source is the same there)
+bool plan_sha(const Row &r, const std::string &h) { return h == r.at("sha256"); }
 
 std::vector<Row> plan_rows() {
     std::vector<Row> rows;

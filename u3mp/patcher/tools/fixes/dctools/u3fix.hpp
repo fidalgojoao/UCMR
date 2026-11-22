@@ -70,19 +70,12 @@ int elim_pic(const std::vector<std::string> &argv);            // tools/fixes/dc
 int classic(const std::vector<std::string> &argv);             // tools/fixes/dctools/net_edits.cpp
 int skins_net_names(const std::vector<std::string> &argv);     // tools/fixes/dctools/net_edits.cpp
 int booster_table(const std::vector<std::string> &argv);       // tools/fixes/dctools/net_edits.cpp
-int shade_npc(const std::vector<std::string> &argv);           // tools/fixes/coop-audit/apply_shade_npc_paks.cpp
-int facility_collapse(const std::vector<std::string> &argv);   // tools/fixes/inline/facility_collapse.cpp
 std::string find_ffmpeg(const std::string &arg);         // --ffmpeg, RECIPE_FFMPEG, msys2, PATH (sound-banks/convert_banks.cpp)
 Bytes sound_bank_convert(const Bytes &ps3, const std::string &ffmpeg, const fs::path &adsr_env, std::string &note);   // one bank (the U2 import)
 int eula_pages(const std::vector<std::string> &argv);          // tools/fixes/eula-batch/make_eula.cpp
 int lab_registration(const std::vector<std::string> &argv);      // tools/fixes/dctools/lab_reg.cpp
 bool net_is_ps3_order(const Dc &net, const std::string &net18);   // dctools/net_edits.cpp: netgame table in PS3 1.19 order
 int maps_batch_dc(const std::vector<std::string> &argv);         // tools/fixes/dctools/lab_reg.cpp
-int water_jitter(const std::vector<std::string> &argv);          // tools/fixes/borneo/borneo_fixes.cpp
-int grass_leaf(const std::vector<std::string> &argv);            // tools/fixes/borneo/borneo_fixes.cpp
-int london_fade(const std::vector<std::string> &argv);           // tools/fixes/london/apply_london.cpp
-int map_lighting(const std::vector<std::string> &argv);          // tools/fixes/map-lighting/apply_map_lighting.cpp
-int map_colors(const std::vector<std::string> &argv);            // tools/fixes/map-colors/apply_mapcolor.cpp
 // the level converter pass map-colors2 (tools/fixes/map-colors2/apply_mapcolor2.cpp): the fixed pak, or none
 std::optional<Bytes> map_colors2_pass(const Bytes &ps4, const std::string &pak, const Bytes &ps3, std::vector<std::vector<std::string>> *log);
 int pakinfo(const std::vector<std::string> &argv);            // dctools/ndpak.cpp: a pak's summary (as ndpak.py prints it)

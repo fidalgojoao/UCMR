@@ -78,16 +78,9 @@ int wmain(int argc, wchar_t **argv) {
         if (step == "classic") return u3::classic(a);
         if (step == "skins-net-names") return u3::skins_net_names(a);
         if (step == "booster-table") return u3::booster_table(a);
-        if (step == "shade-npc") return u3::shade_npc(a);
-        if (step == "facility-collapse") return u3::facility_collapse(a);
         if (step == "eula-pages") return u3::eula_pages(a);
         if (step == "lab-registration") return u3::lab_registration(a);
         if (step == "maps-batch-dc") return u3::maps_batch_dc(a);
-        if (step == "water-jitter") return u3::water_jitter(a);
-        if (step == "grass-leaf") return u3::grass_leaf(a);
-        if (step == "london-fade") return u3::london_fade(a);
-        if (step == "map-lighting") return u3::map_lighting(a);
-        if (step == "map-colors") return u3::map_colors(a);
         if (step == "hud-mod-mips") return u3::hud_mod_mips(a);
         if (step == "pakinfo") return u3::pakinfo(a);
         std::fprintf(stderr, "usage: u3fix <step> [options] (the steps: see u3fix.cpp)\n");
