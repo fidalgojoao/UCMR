@@ -44,7 +44,6 @@ int netgame_order(const std::vector<std::string> &argv);      // tools/fixes/net
 int eula_box(const std::vector<std::string> &argv);           // tools/fixes/dctools/eula_box.cpp
 int enemy_stall(const std::vector<std::string> &argv);        // tools/fixes/enemy-stall/apply_ss_option_defaults.cpp
 int coop_desc(const std::vector<std::string> &argv);          // tools/fixes/coop-chars/apply_coop_desc_fix.cpp
-int vram_gap(const std::vector<std::string> &argv);           // tools/fixes/coop-tab/fix_vram_gap.cpp
 int igc3_retargets(const std::vector<std::string> &argv);     // tools/fixes/airport-igc3/airport_igc3.cpp
 int igc3_install(const std::vector<std::string> &argv);       // tools/fixes/airport-igc3/airport_igc3.cpp
 int text1_merge(const std::vector<std::string> &argv);        // tools/fixes/text1-merge/merge_text1.cpp

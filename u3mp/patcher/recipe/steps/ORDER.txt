@@ -21,7 +21,6 @@ classic-netgames
 skins-net-names
 maps-batch-dc
 eula-menu-box
-skin-textures
 coop-voice-fort
 hair-key
 eula-pages
@@ -30,7 +29,6 @@ enemy-stall-option-defaults
 coop-audit-option-defaults
 coop-voice-all
 airport-igc3
-vram-gap
 registry-final
 remove-lab
 remove-rpcn-page

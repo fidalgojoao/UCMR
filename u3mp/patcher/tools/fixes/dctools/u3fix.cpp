@@ -8,7 +8,6 @@
 //     eula-box          --project P [--apply]                                 (tools/fixes/dctools)
 //     enemy-stall       --project P [--apply | --restore] [--only-tag-on-enter]  (tools/fixes/enemy-stall)
 //     coop-desc         --project P [--apply]                                 (tools/fixes/coop-chars)
-//     vram-gap          --project P [--apply] [--restore] [--dir D]           (tools/fixes/coop-tab)
 //     igc3-retargets    --ps4 D --job D                                       (tools/fixes/airport-igc3)
 //     igc3-install      --project P --job D [--apply] [--restore]             (tools/fixes/airport-igc3)
 //     text1-merge       --ps4 D --ps3-disc D --project P [--apply]           (tools/fixes/text1-merge)
@@ -51,7 +50,6 @@ int wmain(int argc, wchar_t **argv) {
         if (step == "eula-box") return u3::eula_box(a);
         if (step == "enemy-stall") return u3::enemy_stall(a);
         if (step == "coop-desc") return u3::coop_desc(a);
-        if (step == "vram-gap") return u3::vram_gap(a);
         if (step == "igc3-retargets") return u3::igc3_retargets(a);
         if (step == "igc3-install") return u3::igc3_install(a);
         if (step == "text1-merge") return u3::text1_merge(a);
