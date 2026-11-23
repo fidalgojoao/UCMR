@@ -46,7 +46,7 @@ std::string utf8_of(const std::string &s) {
     }
     return o;
 }
-// Siege's battle managers name Survival's NPC spawners with an extra -x- (or the -xx1 typo).
+// Uncharted 2 Siege's battle managers name Survival's NPC spawners with an extra -x- (or the -xx1 typo).
 std::string siege_spawner_name(const std::string &s) {
     if (s.rfind("npc-soldier-", 0) != 0) return s;
     size_t digits = s.size();
@@ -323,7 +323,9 @@ public:
             const auto v = int_tag(ptr(a, 68), NO_ASYNC_TAG);
             if (v && *v) zero = NO_ASYNC_TAG;
         }
-        ptr_or_null(*b, spawner_tags(ptr(a, 68), add, zero, spawner_name.rfind("ss-battle-suvi", 0) == 0));
+        // Uncharted 2 only: Uncharted 3 has ss-battle-suvi spawners too (Chateau co-op), whose names stay as they are
+        const bool siege = g_u2 && spawner_name.rfind("ss-battle-suvi", 0) == 0;
+        ptr_or_null(*b, spawner_tags(ptr(a, 68), add, zero, siege));
         for (int o : {72, 76, 80}) {
             if (ptr(a, o) || u32(a, o) != 0) throw Stop(fmt("AssertionError: ('spawner field', '%s', %d)", pyhex(a.second).c_str(), o));
             b->u64(0);
