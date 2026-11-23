@@ -17,6 +17,7 @@
 #include "recipe.hpp"
 
 #include "inflate.h"   // launcher/native/inflate.h
+#include "log_history.h"   // launcher/native/log_history.h
 #include "psarc.hpp"   // dctools
 
 #include <windows.h>
@@ -1320,8 +1321,10 @@ int rebuild_overlays(const RecipeArgs &a, const std::function<void(const std::st
     }
     const fs::path out = absp(P(a.out));
     fs::create_directories(out / "_recipe");
-    // a full run starts the log afresh (only the last full run's lines stay); a selection (--only, --from) or a dry run adds
+    // a full run starts the log afresh, the earlier ones kept as log.1.txt .. log.5.txt; a selection (--only, --from) or a
+    // dry run adds
     const bool full_run = a.only.empty() && a.from.empty() && !a.dry_run;
+    if (full_run) keep_log_history(out / "_recipe" / "log.txt");
     std::ofstream logf(out / "_recipe" / "log.txt", std::ios::binary | (full_run ? std::ios::trunc : std::ios::app));
     auto lg = [&](const std::string &msg) {
         print(msg);

@@ -18,6 +18,7 @@
 // programs the launcher starts (u3mp\bin\u3import.exe, u2mp\bin\u2import.exe).
 #include "native.h"
 #include "json.h"
+#include "log_history.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -308,6 +309,7 @@ std::pair<int, std::string> run(const std::vector<std::string> &args, int timeou
 HANDLE spawn_logged(const std::vector<std::string> &args, const std::string &cwd, const std::string &log, bool append,
                     std::string &error) {
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
+    if (!append) keep_log_history(std::filesystem::path(wide(log)));   // the earlier runs' logs stay (.1 .. .5)
     HANDLE file = CreateFileW(wide(log).c_str(), append ? FILE_APPEND_DATA : GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
                               &sa, append ? OPEN_ALWAYS : CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
