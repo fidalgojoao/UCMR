@@ -20,6 +20,10 @@
 // back to <data>/recipe/scratch). Without room for a second work folder, or with --in-place, the recipe runs on
 // <data>/recipe itself.
 //
+// Existing files are always reused: an import that failed, was stopped, or has no state.json any more runs the recipe
+// on <data>/recipe again (only the steps not done or changed run), and a data folder copied from another folder or PC
+// gets its state.json paths rewritten to this folder (made_in) and is updated in place.
+//
 // Progress for the launcher: lines "@U3MP <json>". Nothing is written outside --data.
 #include "mpimage.hpp"
 #include "ps3keep.hpp"
@@ -378,6 +382,36 @@ bool try_swap(const fs::path &data) {
     return true;
 }
 
+// ------------------------------------------------------------------------------------------------ an import made elsewhere
+// state.json names its files by full path (the image, the overlays, the kept PS3 files). A data folder copied from
+// another PC or folder still names the old place, so the launcher finds no image or overlays there although the files
+// are all here: those paths are made to name this folder, and the import reuses the files (the recipe's step records in
+// recipe/_recipe/state.json name files relative to recipe/, so they hold wherever the folder is).
+std::string path_text(const fs::path &p) {   // the folder's path without a trailing separator
+    std::string s = S(p.lexically_normal());
+    while (s.size() > 3 && (s.back() == '\\' || s.back() == '/')) s.pop_back();
+    return s;
+}
+std::string path_key(const fs::path &p) { return lower(path_text(p)); }
+fs::path made_in(const Value &s) {   // the data folder an import's state.json was written for, "" when it names no file
+    if (const Value *im = s.get("image"))
+        if (const Value *p = im->get("path"); p && p->kind == Value::String && !p->s.empty())
+            return P(p->s).parent_path().parent_path();   // <data>\image\boot-linked.bin
+    if (const Value *o = s.get("overlays"))
+        for (const Value &x : o->items)
+            if (x.kind == Value::String && !x.s.empty()) return P(x.s).parent_path().parent_path().parent_path();   // <data>\recipe\work\overlay-*
+    return {};
+}
+void rebase(Value &v, const std::string &from, const std::string &to) {   // from: path_key of the old folder
+    if (v.kind == Value::String) {
+        const std::string low = lower(v.s);
+        if (low.compare(0, from.size(), from) == 0 && (low.size() == from.size() || low[from.size()] == '\\' || low[from.size()] == '/'))
+            v.s = to + v.s.substr(from.size());
+    }
+    for (auto &x : v.items) rebase(x, from, to);
+    for (auto &f : v.fields) rebase(f.second, from, to);
+}
+
 void discard_next(const fs::path &data) {
     // an update that is not applied: delete <data>/recipe-next (a full copy of the import), keeping its caches
     const fs::path nxt = data / "recipe-next", cur = data / "recipe";
@@ -697,6 +731,13 @@ int import_main(Args a) {
     const fs::path state_file = data / "state.json";
     Value old = Value::object();
     if (auto v = try_json(state_file); v && v->is_object()) old = *v;
+    // an import copied here from another folder or PC: its paths now name this folder (see made_in)
+    const fs::path was = made_in(old);
+    const bool moved = !was.empty() && path_key(was) != path_key(data);
+    if (moved) {
+        log("this import was made in " + S(was) + ": its files are reused here, state.json now names " + S(data));
+        rebase(old, path_key(was), path_text(data));
+    }
     std::vector<std::string> own_ps3;   // the player's PS3 folders that still exist
     for (const auto &f : a.ps3_u3)
         if (is_dir(P(f))) own_ps3.push_back(f);
@@ -829,7 +870,18 @@ int import_main(Args a) {
         }
         if (prid != recipe_id) fs::remove(nxt / ".ready", ec);   // a newer recipe: build again
     }
-    bool staged = a.only.empty() && !a.in_place && old_ok && !old_s("recipe_id").empty() && old_s("recipe_id") != recipe_id && is_dir(data / "recipe" / "work");
+    // a finished update of this recipe whose record is not in state.json (state.json lost or copied in without it): it
+    // passed the "no worse" check when .ready was written, so it is swapped in, not deleted; the recipe below then
+    // finds its steps done and records them
+    bool swapped = false;
+    if (!pending && is_file(nxt / ".ready") && strip(read_text(nxt / ".ready")) == recipe_id && try_swap(data)) {
+        log("update: a finished update of this recipe was waiting in " + S(nxt) + ": swapped in");
+        swapped = true;
+    }
+    // An import brought from another folder is updated in place: the launcher could not use it here yet, so a second
+    // copy that keeps it playable meanwhile would only cost time and space
+    bool staged = a.only.empty() && !a.in_place && !moved && !swapped && old_ok && !old_s("recipe_id").empty() && old_s("recipe_id") != recipe_id &&
+                  is_dir(data / "recipe" / "work");
     if (staged) {
         const uint64_t free = fs::space(data, ec).available;
         const double need = double(tree_size(data / "recipe" / "work")) * 1.1 + 2e9;
