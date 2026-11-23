@@ -1189,7 +1189,7 @@ void on_event(const U2oEvent &e) {
                 (unsigned long long)x.room_id, kind_name(kind), x.owner_name, unsigned(x.cur_members),
                 unsigned(x.max_slot), kind, x.int_attr[A_STATE - A_KEY], x.flag_attr,
                 ours ? " (ours, not listed)" : "");
-            if (!ours && kind == kKindCustom) found.push_back(x);
+            if (!ours && kind != kKindMatchmaking) found.push_back(x);
         }
         log("online: join list: %zu room(s) listed (%u found, %u in total)", found.size(), e.count, e.total);
         G<uint8_t>(kMatch + M_SEARCH_DONE) = 1;

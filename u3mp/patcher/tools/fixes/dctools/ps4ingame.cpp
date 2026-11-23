@@ -19,6 +19,7 @@ namespace {
 
 constexpr uint32_t FILLER = 0x12345, PADW = 0xaaaaaaaa;
 constexpr uint32_t NO_ASYNC_TAG = 0x66c6d3fe, ANIM_DATA_TAG = 0x5d4729de;
+constexpr uint32_t BATTLE_NPC_SPAWNER = 0x618b73b8;
 const std::set<uint32_t> DEBRIS_TYPES = {0x8b7d6f1a, 0x775bef07, 0x035f6332, 0x69de5580};
 
 using Addr = std::pair<uint32_t, uint64_t>;   // (page, offset)
@@ -44,6 +45,24 @@ std::string utf8_of(const std::string &s) {
         else { o += char(0xc0 | c >> 6); o += char(0x80 | (c & 0x3f)); }
     }
     return o;
+}
+// Siege's battle managers name Survival's NPC spawners with an extra -x- (or the -xx1 typo).
+std::string siege_spawner_name(const std::string &s) {
+    if (s.rfind("npc-soldier-", 0) != 0) return s;
+    size_t digits = s.size();
+    while (digits > 0 && s[digits - 1] >= '0' && s[digits - 1] <= '9') --digits;
+    if (digits == s.size() || digits < 2) return s;
+    size_t start = digits;
+    if (s[digits - 1] == '-' && s[digits - 2] == 'x' && digits >= 3 && s[digits - 3] == '-') {
+        start = digits - 3;
+    } else if (s[digits - 1] == 'x') {
+        start = digits - 1;
+        if (start > 0 && s[start - 1] == 'x') --start;
+        if (start > 0 && s[start - 1] == '-') --start;
+    } else {
+        return s;
+    }
+    return s.substr(0, start) + "-" + s.substr(digits);
 }
 uint32_t f32bits(uint32_t bits) {
     if ((bits & 0x7f800000u) == 0x7f800000u && (bits & 0x7fffffu) && !(bits & 0x400000u)) bits |= 0x400000u;
@@ -278,7 +297,9 @@ public:
         auto b = fresh(a, "spawner");
         b->u32(f32(a, 0)).u32(f32(a, 4)).u32(f32(a, 8)).u32(0);
         for (int i = 0; i < 4; i++) b->u32(f32(a, 16 + 4 * i));
-        ptr_or_null(*b, string(ptr(a, 32)));
+        const OAddr name = ptr(a, 32);
+        const std::string spawner_name = name ? p.pstr(name->first, name->second) : "";
+        ptr_or_null(*b, string(name));
         b->u32(u32(a, 36)).u32(PADW);
         for (int o : {40, 44}) {
             if (ptr(a, o) || u32(a, o) != 0) throw Stop(fmt("AssertionError: ('spawner field', '%s', %d)", pyhex(a.second).c_str(), o));
@@ -302,7 +323,7 @@ public:
             const auto v = int_tag(ptr(a, 68), NO_ASYNC_TAG);
             if (v && *v) zero = NO_ASYNC_TAG;
         }
-        ptr_or_null(*b, spawner_tags(ptr(a, 68), add, zero));
+        ptr_or_null(*b, spawner_tags(ptr(a, 68), add, zero, spawner_name.rfind("ss-battle-suvi", 0) == 0));
         for (int o : {72, 76, 80}) {
             if (ptr(a, o) || u32(a, o) != 0) throw Stop(fmt("AssertionError: ('spawner field', '%s', %d)", pyhex(a.second).c_str(), o));
             b->u64(0);
@@ -329,8 +350,9 @@ public:
         OAddr value;
         std::optional<uint32_t> int_value;   // a tag the converter writes itself: int value
     };
-    BlobP spawner_tags(const OAddr &a, std::optional<std::pair<uint32_t, uint32_t>> add, std::optional<uint32_t> zero) {
-        if (!add && !zero) {
+    BlobP spawner_tags(const OAddr &a, std::optional<std::pair<uint32_t, uint32_t>> add, std::optional<uint32_t> zero,
+                       bool siege) {
+        if (!add && !zero && !siege) {
             if (!a) return nullptr;
             if (auto it = memo.find(*a); it != memo.end()) return it->second;
         }
@@ -343,7 +365,7 @@ public:
             for (uint32_t k = 0; k < n; k++) ents.push_back({u32(need(tab, "tag table"), 8ull * k), ptr(*tab, 8ull * k + 4), std::nullopt});
         }
         if (add && std::any_of(ents.begin(), ents.end(), [&](const TagEnt &e) { return e.key == add->first; })) add.reset();
-        const bool fresh_tags = add || zero;
+        const bool fresh_tags = add || zero || siege;
         auto b = fresh(fresh_tags ? std::nullopt : a, "tags");
         if (add) {   // binary-searched by key
             ents.push_back({add->first, std::nullopt, add->second});
@@ -367,7 +389,7 @@ public:
                     vb->u16(1).u16(4).u32(PADW).ptr(db);
                     tb->u32(e.key).u32(PADW).ptr(vb);
                 } else {
-                    tb->u32(e.key).u32(PADW).ptr(tag_value(need(e.value, "tag value")));
+                    tb->u32(e.key).u32(PADW).ptr(tag_value(need(e.value, "tag value"), siege && e.key == BATTLE_NPC_SPAWNER));
                 }
             }
             b->ptr(tb);
@@ -376,9 +398,10 @@ public:
         return b;
     }
 
-    BlobP tag_value(const Addr &a) {
-        if (auto it = memo.find(a); it != memo.end()) return it->second;
-        auto b = fresh(a, "tagval");
+    BlobP tag_value(const Addr &a, bool siege) {
+        if (!siege)
+            if (auto it = memo.find(a); it != memo.end()) return it->second;
+        auto b = fresh(siege ? OAddr{} : OAddr(a), "tagval");
         const uint16_t ty = u16(a, 0), sz = u16(a, 2);
         const OAddr d = ptr(a, 4);
         b->u16(ty).u16(sz).u32(PADW);
@@ -386,7 +409,7 @@ public:
             b->u64(0);
             return b;
         }
-        auto db = fresh(d, "tagdata");
+        auto db = fresh(siege ? OAddr{} : OAddr(*d), "tagdata");
         if (ty == 1 || ty == 4 || ty == 13) {
             if (sz != 4) throw Stop("AssertionError: tag size");
             db->u32(u32(*d));
@@ -394,7 +417,14 @@ public:
             if (sz != 16) throw Stop("AssertionError: tag size");
             for (int i = 0; i < 4; i++) db->u32(f32(*d, 4 * i));
         } else if (ty == 5) {
-            ptr_or_null(*db, string(ptr(*d, 0)));
+            const OAddr s = ptr(*d, 0);
+            if (siege) {
+                auto sb = fresh(std::nullopt, "str");
+                if (s) sb->cstr(utf8_of(siege_spawner_name(p.pstr(s->first, s->second))));
+                ptr_or_null(*db, s ? sb : BlobP{});
+            } else {
+                ptr_or_null(*db, string(s));
+            }
         } else {
             throw Stop(fmt("ValueError: spawner tag type %u", ty));
         }
