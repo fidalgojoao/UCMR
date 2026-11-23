@@ -3192,11 +3192,11 @@ static void nd_tick(uintptr_t base){
  *   +16 = (*DAT_net clock)->time             -> state+0x1c = *(*(0x17c3580)+0xc)
  *   f_3276d8()                                -> 0x74b290 (PS4 kept it: pending player-state slots 0x1b69530 + 0x103 sends)
  *   +12 = 0                                   -> state+0x18 = 0 (byte; Update's "settings sent" flag before 0x6aadc0)
- *   for each member of g_matchSession 0x12405f8 (f_380fc8(S, list, 0) = PS4 0x17d6420: valid members +0x25 of the 10 at
+ *   for each member of g_matchSession <PS3 match session> (f_380fc8(S, list, 0) = PS4 0x17d6420: valid members +0x25 of the 10 at
  *     +0x680 (0x120 each), the self member (id +0x2c == S+0x12e4) first):
  *       f_304160(mgr, member, 0) +1126 = 0    -> net player whose key (+0x5b8) equals the member key, +0x1e8 == 0: +0x5ee = 0
  *       if f_380eb0(S, member) (PS4 0x7a3400) and its byte +25: the same for the player with +0x1e8 == 1
- *   if custom-game mode (net struct +980 = PS4 0x17d603c) == 2: for each member of the party session 0x124b8f0 (PS4 0x17dc298)
+ *   if custom-game mode (net struct +980 = PS4 0x17d603c) == 2: for each member of the party session <PS3 party session> (PS4 0x17dc298)
  *       without a net player: kick it, f_37f4f4(S2, member +232, 0) = backend slot 9 (PS4 member +0x2c)
  *   for each net player i (f_301a58: none while MP is inactive) with an id (f_367278) and +240 (PS4 +0x1e8) == 0 that matches no
  *       member of the last list built: kick it from g_matchSession, f_37f4f4(S, player +1064 = PS4 +0x5b0, 1).
@@ -3492,8 +3492,8 @@ EXT static int lb_kind(uintptr_t base,ProfileState *s,uint64_t *ev,int kind){ret
  *  f_304f68 = leader test of party 0x17d6420, f_304214 map = DAT 0x17bb670 ? 0xb70ed28 : rec0+0x52c, f_304080 = 0x73f7d0;
  *  stats f_3885c8 / f_388684 = PS4 inline lookup in 0x17dd778 (+8 count, keys +0x50ec (0xa4), blocks +0x60d4 (0x130));
  *  teams 0x125cff0+0x5994 = 0x17e338c (0x130 each); f_2a488c = 0x688160(0x17c3b40); f_331f0c = 0x74e6d0(0x17d79f0+0xc u);
- *  weapon stats f_324f9c / f_325154 / f_325094 on 0x123c950 = PS4 0x17d3630 (inline, 0x748ef0); party 0x12405f8 =
- *  0x17d6420 (+0x1749 -> +0x1339), session 0x124b8f0 = 0x17dc298; f_35fce4 = session+0x1334 = 1; f_37eff8 / f_37f4a4 /
+ *  weapon stats f_324f9c / f_325154 / f_325094 on 0x123c950 = PS4 0x17d3630 (inline, 0x748ef0); party <PS3 match session> =
+ *  0x17d6420 (+0x1749 -> +0x1339), session <PS3 party session> = 0x17dc298; f_35fce4 = session+0x1334 = 1; f_37eff8 / f_37f4a4 /
  *  f_37f59c / f_37f3a8 = party backend vt+0x38 / +0x58 / +0x68 / +0x40; f_32c884 = 0x74d1f0; net 0x123ef88 = 0x17d5c58
  *  (+0x70 -> +0x78, f_325584 / f_3255a0 = +0x40); page stack f_264814 / f_264820 = menu+0xef8 / +0xefc (PS4 inline);
  *  f_34e6ec = 0x751aa0; state 0x122c23c / clock 0x122c240 = 0x1b68810 / 0x1b68814; abort flag 0x11cfc44 = 0x16e7170;
@@ -3737,7 +3737,7 @@ EXT static uint32_t fr_lb_names(uintptr_t base,char *out,uint32_t max){return u3
  *    0x45a9c65b = f_288514 (= PS4 0x671840) whose "Creating Party..." handler f_294a34 sends the invite (f_294888; PS4's
  *    0x671810 only closes the popup).
  *  - NetUpdate f_292b98 0x292f68..0x292fe0: message 0x11d (invite poke) -> invites refresh.
- * Party session PS3 0x124b8f0 = PS4 0x17dc298 (agent B's map, b010): room id +0x10 -> +0x18, join done/result/joined +0xac /
+ * Party session PS3 <PS3 party session> = PS4 0x17dc298 (agent B's map, b010): room id +0x10 -> +0x18, join done/result/joined +0xac /
  *  +0xb0 / +0xb4 -> +0xb8 / +0xbc / +0xc0, in party +0xb8 -> +0xc8, members +0x670 + i*0x180 -> +0x680 + i*0x120 (name +0,
  *  active +0xe0 -> +0x25, index +0xe4 -> +0x28, id +0xe8 -> +0x2c, connection +0xf0 -> +0x34), self / host id +0x16f4 / +0x16f8 ->
  *  +0x12e4 / +0x12e8, party extras +0x1744.. -> -0x410 (+0x1748 -> +0x1338, +0x1750 -> +0x1340, +0x1784 -> +0x1374).
@@ -5033,7 +5033,7 @@ uint8_t *ps=LNB_SESS_PARTY(base);
 EXT __attribute__((used)) static int64_t lnb_s2(LanBe *be){return u3x_lnb_s2(be);}   /* f_3818d0 Shutdown */
 EXT __attribute__((used)) static int64_t lnb_s12(LanBe *be,uint8_t *ss,const uint8_t *data,uint32_t len){return u3x_lnb_s12(be,ss,data,len);}   /* f_3827ec MemberData */
 /* PS3 NetInit worker, LAN branch (1.19 0x2971f8..0x297440), at the helper's NetInit point (after its Session Init of
- * g_matchSession, which is PS3's f_37ef48(0x12405f8)). */
+ * g_matchSession, which is PS3's f_37ef48(<PS3 match session>)). */
 EXT static void lnb_netinit(uintptr_t base,ProfileState *s){
  u3x_lan_netinit(base,s);}   /* v7.171 C++ */
 /* The LAN pieces of PS3 NetUpdate f_292b98, from the per-frame tick like PS3's frame loop (0x3ffa0, net +5 set). */
@@ -6790,7 +6790,7 @@ EXT static const char *rp_status(void){
  *   stores -1 there, so the reset never changes anything.
  * PS4 offsets: NGM 0x1235da0 = 0x17cb060 (local players f_3025a0 +492/+496 = +0x370/+0x378, f_301a94 +500 = +0x380, player i
  *   +512+0x800i = +0x390+0x9c0i), player +169 / +236 / +240 / +244 / +1068 / +1116 = +0xe1 / +0x1e4 / +0x1e8 / +0x1ec / +0x5b4 /
- *   +0x5e4, session 0x12405f8 = 0x17d6420 (room +16 = +0x18, host +5876 = +0x12e8, self +5880 = +0x12e4; members +1648 / 384:
+ *   +0x5e4, session <PS3 match session> = 0x17d6420 (room +16 = +0x18, host +5876 = +0x12e8, self +5880 = +0x12e4; members +1648 / 384:
  *   active +224, id +232, connection +240 = +0x680 / 0x120: +0x25, +0x2c, +0x34), connection entry +5 / +6 the same, entry
  *   +216 = sub-object +156 = PS4 entry +0x40+0xa0 (the record tag gt_base_write copies into each record), net +0x3c =
  *   0x17d5c58+0x40, game object *0x12fd4bc +0x2161 = *0x1b24b80 +0x3a04 (the same test in the frame clock pass: 1.19
@@ -7061,7 +7061,7 @@ static void onb_addr_reset(void){onb_naddr=0;onb_probe_at=0;}
  *     = 0, ShowPage(menu, 0x0b7714b5 PAGE_PLAYLISTS)
  *   0x8891e664 Community (0x291124): ShowPage(menu, 0xdb53e8ff PAGE_MENU_COMMUNITY)
  *   (0x18a37d58 Store, OnButton 0x269e74 -> PAGE_PSN_STORE: row removed in b017, user decision)
- *   catch-all 0xa0448333 (0x2914f8, start matchmaking): party host (f_37f1f8(0x124b8f0)): party message 0x118 (f_35feb0)
+ *   catch-all 0xa0448333 (0x2914f8, start matchmaking): party host (f_37f1f8(<PS3 party session>)): party message 0x118 (f_35feb0)
  *     with the match room id (0 unless the match session's leave-done byte +0xb8 = PS4 +0xc8 is set), net state
  *     0x122c23c = 20 (PS4 0x1b68810), its clock 0x122c240 = clock 3 (0x1b68814), ShowPage(0xe35f0f1a
  *     PAGE_MULTIPLAYER_MATCHMAKING), f_34e6ec(0xe35f0f1a, 0xea2119f2) = PS4 0x751aa0; otherwise f_35fce4(party)
@@ -8324,7 +8324,7 @@ EXT static void m01_drop(uintptr_t base){u3x_multi_all_level_drop(base);}   /* v
 /* ===== agent I i001: LIST_PLAYERS (the PARTY box) ported from PS3 1.19 f_35350c, its row click f_2844fc, row model f_334838 =====
  * PS3 1.19 map (TOC r30 of f_35350c = 0x114735c):
  *  - datasource 1.19 enum 0xb2 = f_35350c (PS4 enum 0xad, a RET stub at 0x76c4c0; the helper retags it to 0x4c414ead).
- *  - row model: f_334838 (op 9) = f_380fc8(party session 0x124b8f0 = PS4 0x17dc298, table 0x1243a34, 1), then one row
+ *  - row model: f_334838 (op 9) = f_380fc8(party session <PS3 party session> = PS4 0x17dc298, table 0x1243a34, 1), then one row
  *    {member index, guest 0} per member and a second {index, 1} when its member data byte +0x19 (the splitscreen guest
  *    NpId) is set: rows 0x1243aac (8 bytes each), count 0x1243aa8, selected row 0x1243b2c (op 5 / op 10).
  *  - f_380fc8(S, list, 1): the valid members (+0x670 + i*0x180, active +0xe0 = PS4 +0x680 + i*0x120, active +0x25), each keyed
@@ -8340,7 +8340,7 @@ EXT static void m01_drop(uintptr_t base){u3x_multi_all_level_drop(base);}   /* v
  *        (f_3133e0 = PS4 0x7418e0(out, NGM, index, 0), colour at out+0xc; colour-blind aware through 0x17b6368+0x5244);
  *      guest rows of 2-member parties in 2-team games swap the index (team-1 == 0 ? 1 : 0) when f_31089c or the type is
  *        18 / 10 (dead on PS4: no second local user, so no guest rows);
- *      then the match member with the same name (f_37fb00 on g_matchSession 0x12405f8 = PS4 0x17d6420) -> its net player
+ *      then the match member with the same name (f_37fb00 on g_matchSession <PS3 match session> = PS4 0x17d6420) -> its net player
  *        f_3097d0(NGM, id +0xe8 = PS4 +0x2c) (guest: f_30a148) -> colour slot +0x124 (PS4 +0x21c) >= 0 overrides the colour.
  *    PS4 reads the net game index NGM+0x661c in 0x7418e0 / 0x7210a0, unset in the LAN lobby (v5.43): it is substituted with
  *    the custom game's selection 0x17d167c for the call, as r2_team_source does.
