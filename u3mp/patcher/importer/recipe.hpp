@@ -42,6 +42,8 @@ std::string adapt_net18(const fs::path &new_usrdir, const std::vector<fs::path> 
 // that file's text when it is there and made for the net18.bin with this sha256
 std::optional<std::string> local_net18_remap_text(const fs::path &usrdir, const std::string &sha);
 std::vector<fs::path> scan_dirs(const std::vector<fs::path> &roots, int max_depth = 4);
+// u3import --ps3-values ... (recipe step ps3-values, ps3values.cpp): the helper's PS3-only values file
+int ps3values_main(const std::vector<std::string> &v);
 
 // rebuild_overlays: the recipe over the input folders into `out`; returns its exit code (0, 1 failed steps, 2 inputs)
 struct RecipeArgs {

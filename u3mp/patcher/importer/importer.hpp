@@ -5,6 +5,7 @@
 //   recipe.cpp     the overlay recipe: input folders, steps (copy lists, u3fix.exe commands), step records
 //   mpimage.cpp    the multiplayer image: base image, menu shell, helper link, online profile keys, the recipe's PS4 ELF
 //   ps3keep.cpp    "keep only the PS3 files updates need"
+//   ps3values.cpp  the helper's PS3-only values from the player's PS3 1.19 files (recipe step ps3-values)
 //   common.cpp     files, hashes, JSON in Python's layout, logging
 //
 // Progress for the launcher: lines "@U3MP <json>" on stdout, as before. Nothing is written outside --data.

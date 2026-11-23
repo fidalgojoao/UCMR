@@ -36,3 +36,4 @@ netgame-order-119
 booster-table
 audio-defs
 world-levels
+ps3-values

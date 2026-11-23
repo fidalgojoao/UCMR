@@ -1236,8 +1236,9 @@ Value step_script(const Value &s, const Inputs &inp, const fs::path &out, const 
             joined += " ...";
         }
         lg("        $ " + joined);
-        // the step programs: u3fix.exe next to u3import.exe (the package's u3mp/bin), else on PATH
-        if (!argv.empty() && argv[0] == "u3fix.exe" && is_file(exe_dir() / "u3fix.exe")) argv[0] = S(exe_dir() / "u3fix.exe");
+        // the step programs: u3fix.exe and u3import.exe itself, next to u3import.exe (the package's u3mp/bin), else on PATH
+        if (!argv.empty() && (argv[0] == "u3fix.exe" || argv[0] == "u3import.exe") && is_file(exe_dir() / argv[0]))
+            argv[0] = S(exe_dir() / argv[0]);
         fs::path cwd = jd;
         if (!val_s(s, "cwd").empty()) {
             std::string c = val_s(s, "cwd");

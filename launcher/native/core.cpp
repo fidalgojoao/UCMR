@@ -1739,12 +1739,27 @@ void u3_session_value() {
                         wide(image && image->is_object() ? text(*image, "path") : "").c_str());
 }
 
+// The helper's PS3-only values (the import's recipe step ps3-values, u3mp/patcher/importer/ps3values.cpp): the file
+// <data>\recipe\work\ps3-values\u3-ps3-values.bin goes into the game's data folder (<user dir>\data, the game's /data),
+// where the helper reads it at start. Copied when it is missing there or differs; without an import's file nothing
+// changes. Called before every game start.
+bool write_text_file(const std::string &path, const std::string &text);
+void u3_ps3_values() {
+    const std::string from = read_file(join(join(join(join(u3_data(), "recipe"), "work"), "ps3-values"), "u3-ps3-values.bin"));
+    if (from.empty()) return;
+    const std::string dir = join(g.user_dir, "data"), to = join(dir, "u3-ps3-values.bin");
+    if (read_file(to) == from) return;
+    CreateDirectoryW(wide(dir).c_str(), nullptr);   // a player who never started the multiplayer has no data folder yet
+    write_text_file(to, from);
+}
+
 // the game's environment beyond the launcher's settings: Uncharted 3's multiplayer image and overlays
 void u3_env(std::vector<std::pair<std::string, Value>> &env) {
     for (const char *k : {"UNCHARTED_U3MP_IMAGE", "UNCHARTED_U3MP_IMAGE_SHA256", "UNCHARTED_U3MP_OVERLAYS", "UNCHARTED_U3MP_VERSION"})
         env.push_back({k, Value::null()});
     if (!u3_on()) return;
     u3_session_value();
+    u3_ps3_values();
     const Value s = u3_state();
     if (u3_running() && !truthy(s.get("staging"))) return;   // the files are being made: Uncharted 3 starts without them
     if (!u3_ready(s).first) return;

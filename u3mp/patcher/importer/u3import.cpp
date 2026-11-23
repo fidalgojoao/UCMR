@@ -1076,6 +1076,8 @@ int wmain(int argc, wchar_t **argv) {
             log(why.empty() ? "net18-adapt: done" : "net18-adapt: " + why);
             return why.empty() ? 0 : 1;
         }
+        // the recipe step ps3-values: u3import --ps3-values --out <file> [--disc / --update / --data2 <USRDIR>] [--elf <EBOOT.elf>]
+        if (!v.empty() && v[0] == "--ps3-values") return ps3values_main(v);
         for (size_t i = 0; i < v.size(); i++) {
             const std::string &k = v[i];
             auto val = [&]() -> std::string {
