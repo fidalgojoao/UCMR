@@ -249,8 +249,21 @@ std::string ensure_data2(Args &a, const fs::path &data, const std::string &ps3_e
             log("game data: " + S(have) + " is the server's current game data (same net18.bin): nothing downloaded");
             return "";
         }
-        const std::vector<std::string> left =
+        std::vector<std::string> left =
             present(got) ? data2_problems({S(fresh)}) : std::vector<std::string>{"no net18.bin was downloaded"};
+        // a net18.bin layout this release does not know yet: adapted on this PC from a known version that is here (the
+        // previous download, or the player's RPCS3 game data), when every byte the recipes read can be placed
+        if (present(got) && !left.empty()) {
+            bool unknown = false;
+            for (const auto &p : left) unknown |= p.find("does not know") != std::string::npos;
+            if (unknown) {
+                std::vector<fs::path> bases = {usrdir / "net18.bin"};
+                if (const fs::path rp = usable_data2(a.ps3_u3); !rp.empty()) bases.push_back(rp / "net18.bin");
+                const std::string not_adapted = adapt_net18(got.parent_path(), bases);
+                if (not_adapted.empty()) left = data2_problems({S(fresh)});
+                else log("game data: the new net18.bin could not be adapted on this PC (" + not_adapted + ")");
+            }
+        }
         if (present(got) && left.empty()) {
             ec.clear();
             fs::remove_all(own / DATA2_ID, ec);
@@ -980,6 +993,14 @@ int wmain(int argc, wchar_t **argv) {
         }
         if (!v.empty() && v[0] == "--verify-output" && v.size() >= 2)
             return verify_output(P(v[1]), v.size() >= 4 && v[2] == "--report" ? P(v[3]) : fs::path());
+        // maintainers: u3import --net18-adapt <folder with the new net18.bin> <known net18.bin>... (writes net18-remap.json)
+        if (!v.empty() && v[0] == "--net18-adapt" && v.size() >= 3) {
+            std::vector<fs::path> bases;
+            for (size_t i = 2; i < v.size(); i++) bases.push_back(P(v[i]));
+            const std::string why = adapt_net18(P(v[1]), bases);
+            log(why.empty() ? "net18-adapt: done" : "net18-adapt: " + why);
+            return why.empty() ? 0 : 1;
+        }
         for (size_t i = 0; i < v.size(); i++) {
             const std::string &k = v[i];
             auto val = [&]() -> std::string {
