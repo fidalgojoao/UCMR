@@ -18,7 +18,8 @@
 //                <out>/state.json, <out>/import.log
 //                <out>/recipe/work/u2data/build/main/...  the overlay: only converted files and the registries
 //                <out>/recipe/scratch                     caches (removable)
-//                <out>/recipe/_recipe                     the import list and the importer fingerprint of the last run
+//                <out>/recipe/_recipe                     the import list and the importer fingerprint of the last run,
+//                                                         items.json: a copy of state.json's item records
 //                <out>/image                              the menu overlay (u2import --overlay, made by the launcher)
 //                <out>/tools                              tool files of this import
 //
@@ -341,7 +342,12 @@ public:
         if (auto s = try_json(state_file); s && s->is_object()) state = *s;
         else state = Value::object();
         prev_status = text_of(state.get("status"));
-        if (!state.get("items") || !state.get("items")->is_object()) state.set("items", Value::object());
+        // no item records in state.json (it was lost, or the folder was copied without it): the copy kept beside the
+        // converted files (save()), so those files are reused, not converted again
+        if (!state.get("items") || !state.get("items")->is_object() || state.get("items")->fields.empty()) {
+            if (auto r = try_json(records_file()); r && r->is_object()) state.set("items", *r);
+            else state.set("items", Value::object());
+        }
     }
     int run();
 
@@ -375,9 +381,18 @@ private:
         }
     }
 
+    // the item records also live in recipe/_recipe/items.json, beside the converted files they describe
+    fs::path records_file() const { return out / "recipe" / "_recipe" / "items.json"; }
+
     void save() {
         const fs::path tmp = S(state_file) + ".tmp";
         write_text(tmp, dump_indent1(sorted_keys(state)));
+        try {   // only a copy: state.json stays the record
+            std::error_code ec;
+            fs::create_directories(records_file().parent_path(), ec);
+            write_text(records_file(), dumps(sorted_keys(items())));
+        } catch (const std::exception &) {
+        }
         // a sync client or a virus scanner may hold state.json for a moment: retry
         for (int i = 0; i < 40; i++) {
             if (MoveFileExW(tmp.wstring().c_str(), state_file.wstring().c_str(), MOVEFILE_REPLACE_EXISTING)) {
