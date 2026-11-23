@@ -395,7 +395,23 @@ private:
         return p;
     }
 
+    // the converted file of an item that no longer has it (not imported any more, failed, or now written elsewhere):
+    // deleted, so only the files of this import stay in the overlay (registries() counts every file there)
+    void drop_old_out(const std::string &key, const std::string &new_out) {
+        const Value *old = item(key);
+        const std::string o = old ? text_of(old->get("out")) : "";
+        if (o.empty() || o == new_out) return;
+        for (const auto &[k, it] : items().fields)   // another item writes the same file
+            if (k != key && text_of(it.get("out")) == o && text_of(it.get("status")) == "ok") return;
+        std::error_code ec;
+        if (fs::remove(files / P(o), ec)) lg("removed " + o + " (" + key + " has no converted file now)");
+    }
+
     void set_item(const std::string &key, const std::string &status, const std::string &group, std::vector<std::pair<std::string, Value>> kw) {
+        std::string new_out;
+        for (const auto &[k, v] : kw)
+            if (k == "out") new_out = text_of(&v);
+        drop_old_out(key, status == "ok" ? new_out : "");
         Value it = Value::object();
         it.set("status", str(status));
         it.set("group", str(group));
@@ -570,7 +586,8 @@ int Importer::run() {
     // the folders of a "U2 Multiplayer" folder, named as in "U3 Multiplayer" (image: the launcher's menu overlay)
     for (const fs::path &d : {out / "image", out / "tools", out / "recipe" / "_recipe", work, files})
         fs::create_directories(d, ec);
-    logf = _wfopen((out / "import.log").wstring().c_str(), L"ab");
+    // a full run starts a new log (it grew with every import before); an --only run adds to the last one
+    logf = _wfopen((out / "import.log").wstring().c_str(), a.only.empty() ? L"wb" : L"ab");
     lg("=== u2mp import " + now_text() + " (converter " + CONV_VERSION + ")");
     state.set("status", str("running"));
     state.set("started", str(now_text()));
@@ -887,6 +904,29 @@ void Importer::step_items() {
             lg("FAILED " + key + ": " + cut(e.what(), 300));
         }
         if (n % 20 == 0 && state_dirty) save();
+    }
+    // rows that left the import list (a newer list, or the PS4 game has them now): their records and converted files
+    // go, so an update keeps only what this import makes. Only on a full run of the groups this run imports; the items
+    // of the net steps (net spawn paks, net-patch9, net images) are not import-list rows and stay.
+    if (a.only.empty()) {
+        std::set<std::string> listed;
+        std::set<char> run_groups;
+        for (const Row &row : rows) {
+            listed.insert(row["key"]);
+            if (!row["group"].empty()) run_groups.insert(row["group"][0]);
+        }
+        std::vector<std::string> gone;
+        for (const auto &[k, it] : items().fields) {
+            const std::string g = text_of(it.get("group"));
+            const bool net_item = k == "dc1/net-patch9.bin" || k == "pak22/" + std::string(NETIMG_OUT_NAME) || ends(k, "-pak-ingame10.pak");
+            if (!listed.count(k) && !net_item && !g.empty() && run_groups.count(g[0])) gone.push_back(k);
+        }
+        for (const std::string &k : gone) {
+            drop_old_out(k, "");
+            items().remove(k);
+            lg("removed record " + k + ": not in the import list any more");
+        }
+        if (!gone.empty()) state_dirty = true;
     }
     std::error_code ec;
     fs::create_directories(work, ec);
@@ -1294,14 +1334,21 @@ void Importer::registries() {
     if (isdir(bank_dir))
         for (const std::string &f : listdir_sorted(bank_dir))
             if (ends(f, ".bnk")) new_banks.push_back(f);
+    bool banks_written = false;
     if (!new_banks.empty() && isfile(ps4->banks_txt)) {
         const auto [btxt, add] = build_banks_txt(read_text(ps4->banks_txt), new_banks);
         if (!add.empty()) write_text(out_path("sound1/config/ps4/banks.txt"), btxt);
+        banks_written = !add.empty();
         Value av = Value::object();
         av.kind = Value::Array;
         for (const std::string &b : add) av.items.push_back(str(b));
         state.set("banks_txt", av);
         lg(fmt("banks.txt: %zu banks added %s", add.size(), py_list(add).c_str()));
+    }
+    const fs::path banks_txt = main / "sound1" / "config" / "ps4" / "banks.txt";
+    if (!banks_written && isfile(banks_txt)) {   // no bank to add now: the one of an earlier import goes
+        std::error_code ec;
+        fs::remove(banks_txt, ec);
     }
     save();
 }
