@@ -309,7 +309,7 @@ std::pair<int, std::string> run(const std::vector<std::string> &args, int timeou
 HANDLE spawn_logged(const std::vector<std::string> &args, const std::string &cwd, const std::string &log, bool append,
                     std::string &error) {
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
-    if (!append) keep_log_history(std::filesystem::path(wide(log)));   // the earlier runs' logs stay (.1 .. .5)
+    if (!append) keep_log_history(std::filesystem::path(wide(log)));   // the earlier runs' logs stay LOG_DAYS days
     HANDLE file = CreateFileW(wide(log).c_str(), append ? FILE_APPEND_DATA : GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
                               &sa, append ? OPEN_ALWAYS : CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
@@ -2301,6 +2301,25 @@ void every(long long ms, Fn fn) {   // a repeating timer
     after(ms, *repeat);
 }
 
+// Logs of earlier runs are kept LOG_DAYS days (log_history.h); at every start the older ones go, also when nothing
+// ran since: the imports' logs (U3, U2, the U3 recipe's) and each game's run copies (attempts), hang reports, hang
+// dumps and memory records
+void prune_logs() {
+    namespace fs = std::filesystem;
+    const fs::path u3 = wide(u3_data()), u2 = wide(u2_dir());
+    prune_old_logs(u3, L"import.", L".log");
+    prune_old_logs(u3 / L"recipe" / L"_recipe", L"log.", L".txt");
+    prune_old_logs(u2, L"import.", L".log");
+    prune_old_logs(u2, L"launcher-run.", L".log");
+    for (const wchar_t *game : {L"uncharted", L"big2-ps4_Shipping", L"big3-ps4_Shipping"}) {
+        const fs::path dir = fs::path(wide(g.root)) / L"analysis" / game;
+        prune_old_logs(dir / L"attempts", L"", L"");
+        prune_old_logs(dir, L"hang-", L".txt");
+        prune_old_logs(dir, L"memory-", L".csv");
+        prune_old_logs(dir / L"dumps", L"hang-", L".dmp");
+    }
+}
+
 void start(const std::string &root, const Value &args) {
     g.root = root;
     g.user_dir = join(join(root, "analysis"), "uncharted-user");
@@ -2369,6 +2388,7 @@ void start(const std::string &root, const Value &args) {
     every(1000, []() { u3_poll(); u2_poll(); });
     after(4000, auto_updates_after_launcher);
     after(3000, []() { un_update_cleanup(wide(g.root).c_str()); });
+    after(5000, prune_logs);
     if (truthy(g.config.get("check_updates")) || !g.config.get("check_updates"))
         if (g.direct.empty()) after(1500, []() { update_op("check"); });
     if (g.direct.empty()) {   // detect the GPU off-thread (Windows is slow to enumerate) for the Quick Setup suggestion

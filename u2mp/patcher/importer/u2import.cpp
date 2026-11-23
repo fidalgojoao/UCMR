@@ -587,8 +587,8 @@ int Importer::run() {
     // the folders of a "U2 Multiplayer" folder, named as in "U3 Multiplayer" (image: the launcher's menu overlay)
     for (const fs::path &d : {out / "image", out / "tools", out / "recipe" / "_recipe", work, files})
         fs::create_directories(d, ec);
-    // a full run starts a new log (it grew with every import before), the earlier ones kept as import.1.log ..
-    // import.5.log; an --only run adds to the last one
+    // a full run starts a new log (it grew with every import before), the earlier ones kept LOG_DAYS days as
+    // import.<date>.log; an --only run adds to the last one
     if (a.only.empty()) keep_log_history(out / "import.log");
     logf = _wfopen((out / "import.log").wstring().c_str(), a.only.empty() ? L"wb" : L"ab");
     lg("=== u2mp import " + now_text() + " (converter " + CONV_VERSION + ")");
