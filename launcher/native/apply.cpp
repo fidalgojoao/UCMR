@@ -297,6 +297,43 @@ std::set<std::wstring> read_manifest() {
     return lines;
 }
 
+// Folders only the package fills (programs and the helper build): what the new package does not ship there is dropped,
+// even when installed-files.txt is missing or incomplete (installs up to 0.5.0, a failed write, an unzip over the
+// install). The player's settings and imports never live in them; an older helper build (u3mp/patcher/build/v*) left
+// there would otherwise be picked, since the launcher and importer use the highest one on disk.
+const wchar_t *const OWNED[] = {L"u3mp/bin", L"u2mp/bin", L"u3mp/patcher/build", L"launcher/native", L"launcher-qt"};
+
+// Adds to `dropped` every installed file below the package-owned folder `rel` that the new package lacks.
+void add_owned(const std::wstring &rel, const std::vector<std::wstring> &new_files, std::set<std::wstring> &dropped) {
+    const std::wstring path = join(g_root, native_rel(rel));
+    if (!is_dir(path) || is_link(path)) return;
+    for (const std::wstring &n : entries(path)) {
+        const std::wstring r = rel + L"/" + n, p = join(path, n);
+        if (is_link(p)) continue;
+        if (is_dir(p)) add_owned(r, new_files, dropped);
+        else if (!std::binary_search(new_files.begin(), new_files.end(), r)) dropped.insert(r);
+    }
+}
+
+// Deletes from `dir` (holding root-relative paths below `rel`) the files that are package files (`package`: the
+// previous and the new package), and folders left empty, so a kept folder holds only the player's own files.
+void strip_package(const std::wstring &dir, const std::wstring &rel, const std::set<std::wstring> &package) {
+    for (const std::wstring &n : entries(dir)) {
+        const std::wstring p = join(dir, n), r = rel.empty() ? n : rel + L"/" + n;
+        if (is_link(p)) continue;
+        try {
+            if (is_dir(p)) {
+                strip_package(p, r, package);
+                if (entries(p).empty()) RemoveDirectoryW(p.c_str());
+            } else if (package.count(r)) {
+                retry([&] { remove_item(p); }, 3);
+            }
+        } catch (const Error &) {
+            // a file that refuses to go stays: it is reported nowhere, the folder is only kept for the player
+        }
+    }
+}
+
 // True if some file below `rel` came with the previous package and is absent from the new one.
 bool holds_dropped(const std::set<std::wstring> &dropped, const std::wstring &rel) {
     const std::wstring prefix = rel + L"/";
@@ -454,6 +491,9 @@ void apply() {
     std::sort(new_files.begin(), new_files.end());
     std::set<std::wstring> dropped = read_manifest();
     for (const std::wstring &f : new_files) dropped.erase(f);
+    for (const wchar_t *owned : OWNED) add_owned(owned, new_files, dropped);
+    std::set<std::wstring> package = dropped;   // every package file, previous or new (not the player's)
+    package.insert(new_files.begin(), new_files.end());
     std::vector<std::wstring> items;
     for (const std::wstring &n : entries(g_staged))
         if (n != L"analysis" && n != L"update") items.push_back(n);
@@ -546,6 +586,8 @@ void apply() {
             status(L"Files of yours in " + name + L" could not be returned (" + e.message + L"); you can find them in " +
                    rescue.substr(rescue.find_last_of(L'\\') + 1) + L".");
             try {
+                // the previous package's own files there are not the player's: only the player's files are kept
+                strip_package(join(old, name), name, package);
                 if (!CreateDirectoryW(rescue.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)
                     throw Error{os_error(GetLastError(), rescue)};
                 retry([&] { rename(join(old, name), join(rescue, name)); });
@@ -558,6 +600,7 @@ void apply() {
     if (!left_in_old.empty()) {
         std::wstring list;
         for (size_t k = 0; k < left_in_old.size(); ++k) list += (k ? L", " : L"") + left_in_old[k];
+        strip_package(old, L"", package);   // the new version is in place: keep only the player's files
         status(L"A few of your old files are left in " + preserve(old) + L": " + list);
     }
     // Folders updated file by file still hold the previous package's files that the new one no longer ships; they go
@@ -577,6 +620,13 @@ void apply() {
         if (!dropped.count(name) && !holds_dropped(dropped, name)) continue;
         status(L"Removing " + name + L" (no longer part of the launcher)...");
         prune(join(g_root, name), name, old, dropped, problems);
+    }
+    // update-kept-* folders of earlier updates: their package files (a whole previous version, when the rescue moved
+    // a folder) go, so they hold only the player's own files; a folder left empty goes too
+    for (const std::wstring &name : entries(g_root)) {
+        if (name.rfind(L"update-kept-", 0) != 0 || !is_dir(join(g_root, name)) || is_link(join(g_root, name))) continue;
+        strip_package(join(g_root, name), L"", package);
+        if (entries(join(g_root, name)).empty()) RemoveDirectoryW(join(g_root, name).c_str());
     }
     for (const std::wstring &p : problems) print(L"Not removed: " + p);
     for (const std::wstring &rel : kept) print(L"Kept: " + rel);

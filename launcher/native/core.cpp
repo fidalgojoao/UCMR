@@ -952,6 +952,67 @@ void u3_import(bool silent, bool image_only, const std::string &reason, const st
     start();
 }
 
+// A game's multiplayer folder moves to a newly picked place: the import there (state.json) is moved along on the same
+// drive (one rename, instant), so no old copy stays behind. On another drive it is not copied (about 9 GB): it stays
+// where it is and the player is told, and the import runs in the new place. Returns false when the folder should not
+// change (the move failed, for example while the game has files of it open).
+bool move_import(const std::string &from, const std::string &to) {
+    if (lower(as_path(from)) == lower(as_path(to)) || !is_file(join(from, "state.json"))) return true;
+    if (is_file(join(to, "state.json"))) {
+        tell("info", "The new folder already holds an import, which is used from now on. The one in " + from +
+                         " is not used any more: delete it there when you no longer need it.");
+        return true;
+    }
+    RemoveDirectoryW(wide(to).c_str());   // an empty folder of that name is in the way of the rename (others are kept)
+    if (MoveFileExW(wide(from).c_str(), wide(to).c_str(), 0)) {
+        // state.json names its files by full path (the image, the overlays): they now start with the new folder
+        const std::string state = join(to, "state.json"), old_low = lower(as_path(from));
+        Value s;
+        if (json::parse(read_file(state), s) && s.is_object()) {
+            std::function<void(Value &)> rebase = [&](Value &v) {
+                if (v.kind == Value::String) {
+                    const std::string low = lower(v.s);
+                    if (low.compare(0, old_low.size(), old_low) == 0 &&
+                        (low.size() == old_low.size() || low[old_low.size()] == '\\' || low[old_low.size()] == '/'))
+                        v.s = as_path(to) + v.s.substr(old_low.size());
+                }
+                for (auto &x : v.items) rebase(x);
+                for (auto &f : v.fields) rebase(f.second);
+            };
+            rebase(s);
+            const std::string body = json::dump(s, false), tmp = state + ".tmp";
+            HANDLE f = CreateFileW(wide(tmp).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            DWORD n = 0;
+            const bool ok = f != INVALID_HANDLE_VALUE && WriteFile(f, body.data(), (DWORD)body.size(), &n, nullptr) && n == body.size();
+            if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+            if (!ok || !MoveFileExW(wide(tmp).c_str(), wide(state).c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileW(wide(tmp).c_str());
+        }
+        return true;
+    }
+    const DWORD code = GetLastError();
+    if (code == ERROR_NOT_SAME_DEVICE) {
+        tell("info", "The new folder is on another drive, so the import is made there again. The old files stay in " +
+                         from + ": delete them there when the new import has finished.");
+        return true;
+    }
+    tell("info", "The multiplayer files could not be moved from " + from + " (Windows error " + std::to_string(code) +
+                     "). Close the game and anything that has the folder open, then pick the folder again.");
+    return false;
+}
+
+// marks <data>/recipe-next as stopped: the importer deletes that copy at its next run (u3import.exe discard_next)
+static void u3_mark_next_stopped(const char *why) {
+    const std::string next = join(u3_data(), "recipe-next");
+    if (!is_dir(next)) return;
+    HANDLE f = CreateFileW(wide(join(next, ".stopped")).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f != INVALID_HANDLE_VALUE) {
+        DWORD n = 0;
+        WriteFile(f, why, (DWORD)strlen(why), &n, nullptr);
+        CloseHandle(f);
+    }
+}
+
 // Automatic updates: a newer launcher goes first (updates.cpp asks with "stop_staged_imports"). An Uncharted 3 import
 // update builds in its own copy (<data>/recipe-next, state "staging") while the current files stay as they are, so it
 // is stopped and marked; the importer then deletes that copy (u3import.exe) and the new launcher runs the update again.
@@ -965,13 +1026,7 @@ void u3_stop_staged() {
     else if (const Value *p = s.get("pid")) pid = p->kind == Value::Int ? p->i : 0;
     if (!pid) return;
     kill_tree(pid);
-    const std::string marker = join(join(u3_data(), "recipe-next"), ".stopped");
-    HANDLE f = CreateFileW(wide(marker).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f != INVALID_HANDLE_VALUE) {
-        DWORD n = 0;
-        WriteFile(f, "launcher update\n", 16, &n, nullptr);
-        CloseHandle(f);
-    }
+    u3_mark_next_stopped("launcher update\n");
     g.u3.step = "Import update stopped: the launcher updates first, then runs it again.";
 }
 
@@ -982,7 +1037,11 @@ void u3_cancel() {
     if (!pid) return;
     ask("yesno", "Stop the import? Finished steps are kept; Import continues it.", [pid](const Value &yes) {
         if (!yes.truthy()) return;
+        const bool staging = truthy(u3_state().get("staging"));
         kill_tree(pid);
+        // an update built in its own copy: that copy is dropped at the next run (which makes a new one); the current
+        // files stay as they are
+        if (staging) u3_mark_next_stopped("stopped by the player\n");
         g.u3.step = "Import stopped.";
     });
 }
@@ -2116,10 +2175,20 @@ void call(const std::string &name, const Value *value) {
             if (!text(&a).empty()) change_config("u3mp_ps3_elf", a);
         });
     } else if (name == "u3mp_ps3_elf_clear") change_config("u3mp_ps3_elf", Value::text(""));
-    else if (name == "u3mp_data_change")
-        ask_path("directory", "Pick the folder for the multiplayer files (about 9 GB)", "", array(), [](const Value &a) {
-            if (!text(&a).empty()) change_config("u3mp_data", Value::text(join(as_path(text(&a)), "U3 Multiplayer")));
-        });
+    else if (name == "u3mp_data_change") {
+        if (u3_running()) tell("info", "The import is running: change the folder when it has finished.");
+        else
+            ask_path("directory", "Pick the folder for the multiplayer files (about 9 GB)", "", array(), [](const Value &a) {
+                if (text(&a).empty()) return;
+                const std::string to = join(as_path(text(&a)), "U3 Multiplayer");
+                // an Uncharted 2 import found beside the current folder (u2_dir) keeps being used where it is
+                if (text(g.config, "u2mp_data").empty()) {
+                    const std::string u2 = u2_dir();
+                    if (is_file(join(u2, "state.json"))) change_config("u2mp_data", Value::text(u2));
+                }
+                if (move_import(u3_data(), to)) change_config("u3mp_data", Value::text(to));
+            });
+    }
     else if (name == "u3mp_data_open") action("open_folder", Value::text(u3_data()));
     else if (name == "u3mp_import") u3_import(false);
     else if (name == "u3mp_cancel") u3_cancel();
@@ -2146,7 +2215,9 @@ void call(const std::string &name, const Value *value) {
         if (u2_running()) tell("info", "The import is running: change the folder when it has finished.");
         else
             ask_path("directory", "Pick the folder for the Uncharted 2 multiplayer files (about 400 MB)", "", array(), [](const Value &a) {
-                if (!text(&a).empty()) change_config("u2mp_data", Value::text(join(as_path(text(&a)), "U2 Multiplayer")));
+                if (text(&a).empty()) return;
+                const std::string to = join(as_path(text(&a)), "U2 Multiplayer");
+                if (move_import(u2_dir(), to)) change_config("u2mp_data", Value::text(to));
             });
     } else if (name == "u2mp_dir_open") action("open_folder", Value::text(u2_dir()));
     else if (name == "u2mp_import") u2_import(false);
