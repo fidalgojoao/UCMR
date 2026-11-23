@@ -1,6 +1,7 @@
 import QtQuick
 
-// A rounded button. kind: "primary" (yellow), "secondary" (dark), "outline" (yellow outline).
+// A rounded button. kind: "primary" (yellow), "secondary" (dark), "outline" (yellow outline). enabled: false greys it
+// out: dimmed, no hover, no click, skipped by the controller / keyboard focus.
 Rectangle {
     id: button
     property string text: ""
@@ -8,8 +9,9 @@ Rectangle {
     property bool big: false
     signal clicked()
     property string navId: ""   // controller / keyboard focus (navigator.cpp): A / Enter clicks it
-    readonly property bool navTarget: true
-    function navActivate() { button.clicked() }
+    readonly property bool navTarget: button.enabled
+    function navActivate() { if (button.enabled) button.clicked() }
+    opacity: enabled ? 1 : 0.4
     implicitWidth: label.implicitWidth + (big ? 44 : 32)
     implicitHeight: big ? 50 : (kind === "primary" ? 40 : 34)
     radius: height / 2
@@ -34,7 +36,7 @@ Rectangle {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
+        cursorShape: button.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: button.clicked()
     }
     FocusRing {}
