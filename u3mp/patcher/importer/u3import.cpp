@@ -461,8 +461,14 @@ void remove_view(const fs::path &view) { rmtree(view); }   // rmtree never follo
 std::string ps4_view(const Args &a, const fs::path &data) {
     // The PS4 game as the game sees it: with update 1.02 in its own folder (--ps4-update) the recipe must read the
     // updated files, so it gets a merged view of the two folders (<data>/ps4-view, rebuilt when either folder changes)
-    if (a.ps4_update.empty()) return a.ps4;
-    const fs::path base = P(a.ps4), update = P(a.ps4_update), view = data / "ps4-view", sf = data / "ps4-view.txt";
+    const fs::path view = data / "ps4-view", sf = data / "ps4-view.txt";
+    if (a.ps4_update.empty()) {   // no update folder (any more): a view made for an earlier one goes
+        std::error_code ec;
+        if (present(view)) remove_view(view);
+        fs::remove(sf, ec);
+        return a.ps4;
+    }
+    const fs::path base = P(a.ps4), update = P(a.ps4_update);
     auto mt = [](const fs::path &p) {
         WIN32_FILE_ATTRIBUTE_DATA d{};
         GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &d);
@@ -723,6 +729,7 @@ int import_main(Args a) {
     state.set("started", str(now_text()));
     state.set("inputs", obj({{"ps4", str(a.ps4)}, {"ps3_u3", strings(a.ps3_u3)}, {"ps3_u2", str(a.ps3_u2)}}));
     state.remove("error");
+    state.remove("staging");   // left by a run stopped part-way; set again below when this run stages an update
     save(state);
     remove_leftovers(data);
     auto old_s = [&](const char *k) {
@@ -742,18 +749,24 @@ int import_main(Args a) {
         }
         for (const auto &[k, v] : kw) state.set(k, v);
         state.set("status", str(status));
+        state.set("last_status", str(status));   // stays when a later run is stopped part-way (status "running")
         state.set("finished", str(now_text()));
         save(state);
         const Value *e = state.get("error");
         ev(obj({{"phase", str("done")}, {"status", str(status)}, {"error", str(e && e->kind == Value::String ? e->s : "")}}));
         return status == "imported" || status == "partial" ? 0 : 1;
     };
-    const bool old_ok = old_s("status") == "imported" || old_s("status") == "partial";
+    // the status the import had when its last run finished: a staged update stopped part-way (cancelled, the PC switched
+    // off) left "running" behind, but it built only in <data>/recipe-next, so the import itself is as that run found it
+    const bool interrupted = old_s("status") == "running";
+    const std::string old_status = interrupted && old.get("staging") ? old_s("last_status") : old_s("status");
+    const bool old_ok = old_status == "imported" || old_status == "partial";
 
     // 1. the multiplayer image (seconds): a mismatching game or port version is reported before the long part
     ev(obj({{"phase", str("image")}, {"status", str("running")}}));
     const fs::path ps4_elf = data / "tools" / "u3_ps4.elf";
     Value image;
+    auto t_phase = std::chrono::steady_clock::now();   // "timing:" lines in import.log: where a slow import spends its time
     try {
         // the helper's online profile keys come from the player's own decrypted 1.19 EBOOT.elf
         image = build_image(patcher_dir(), P(a.ps4), data / "image", lg, ps4_elf, a.ps4_update.empty() ? std::nullopt : std::optional<fs::path>(P(a.ps4_update)),
@@ -761,15 +774,16 @@ int import_main(Args a) {
     } catch (const KeysMissing &e) {
         log(std::string("ERROR: ") + e.what());
         if (old_ok)   // an update of a working import: not applied, the current image stays
-            return finish(old_s("status"), {{"error", str(std::string("Update not applied: ") + e.what())}, {"failed_at", str("image")}});
+            return finish(old_status, {{"error", str(std::string("Update not applied: ") + e.what())}, {"failed_at", str("image")}});
         return finish("failed", {{"error", str(std::string("Multiplayer image: ") + e.what())}, {"failed_at", str("image")}});
     } catch (const std::exception &e) {
         log(std::string("ERROR: ") + e.what());
         return finish("failed", {{"error", str(std::string("Multiplayer image: ") + e.what())}, {"failed_at", str("image")}});
     }
+    log(fmt("timing: image %.1f s", secs_since(t_phase)));
     state.set("image", image);
     ev(obj({{"phase", str("image")}, {"status", str("ok")}, {"sha256", *image.get("sha256")}, {"version", *image.get("version")}}));
-    if (a.image_only) return finish(old_ok ? old_s("status") : "image-only");
+    if (a.image_only) return finish(old_ok ? old_status : "image-only");
 
     // 2. overlays
     if (a.ps3_u3.empty()) return finish("failed", {{"error", str("No PS3 Uncharted 3 folder given")}, {"failed_at", str("inputs")}});
@@ -780,19 +794,23 @@ int import_main(Args a) {
         // required: no import without the decrypted EBOOT.elf
         const std::string why = "No decrypted PS3 1.19 EBOOT.elf of your own copy of the game: choose it on the Multiplayer tab, then import again";
         log("ERROR: " + why);
-        if (old_ok) return finish(old_s("status"), {{"error", str("Update not applied: " + why)}, {"failed_at", str("inputs")}});
+        if (old_ok) return finish(old_status, {{"error", str("Update not applied: " + why)}, {"failed_at", str("inputs")}});
         return finish("failed", {{"error", str(why)}, {"failed_at", str("inputs")}});
     }
+    t_phase = std::chrono::steady_clock::now();
     const std::string data2_pending = a.only.empty() ? ensure_data2(a, data, ps3_elf) : "";
+    if (a.only.empty()) log(fmt("timing: game-data %.1f s", secs_since(t_phase)));
     if (!data2_pending.empty()) log("game data: " + data2_pending);
     state.set("data2_pending", str(data2_pending));   // why the game-data download failed ("" = no download or it worked)
     ev(obj({{"phase", str("recipe")}, {"status", str("running")}}));
     const std::string recipe_id = shipped_id();   // the recipe this run applies (the launcher updates when it changes)
     const fs::path nxt = data / "recipe-next";
-    if (present(nxt / ".stopped")) {
-        // the launcher stopped this update to install its own update first: the half-built copy may hold a file a step
-        // was rewriting in place, so it is not reused; the caches go back to the import
-        log("update: the last update was stopped for a launcher update; it starts again from the current files");
+    if (present(nxt / ".stopped") || (interrupted && is_dir(nxt) && !present(nxt / ".ready"))) {
+        // the launcher stopped this update to install its own update first (or it was cancelled or cut off): the
+        // half-built copy may hold a file a step was rewriting in place, so it is not reused; the caches go back to the
+        // import
+        log(present(nxt / ".stopped") ? "update: the last update was stopped for a launcher update; it starts again from the current files"
+                                       : "update: the last update was stopped part-way; it starts again from the current files");
         discard_next(data);
         state.remove("next");
         state.remove("staging");
@@ -820,6 +838,9 @@ int import_main(Args a) {
             staged = false;
         }
     }
+    // a copy of the import left from an earlier update that this run does not continue (it runs on <data>/recipe
+    // itself, or no update is due any more): deleted, its caches go back to the import
+    if (!staged && a.only.empty() && is_dir(nxt)) discard_next(data);
     if (staged) {
         log("update: the recipe changed since this import (" + old_s("recipe_id").substr(0, 12) + " -> " + recipe_id.substr(0, 12) + "): rebuilding into " + S(nxt) +
             "; the current files stay playable until it is swapped in");
@@ -831,7 +852,9 @@ int import_main(Args a) {
         save(state);
     }
     state.remove("update_failed_for");
+    t_phase = std::chrono::steady_clock::now();
     RecipeResult r = run_recipe(a, data, ps4_elf, ps3_elf, staged ? std::optional<fs::path>(nxt) : std::nullopt);
+    log(fmt("timing: recipe %.1f s", secs_since(t_phase)));
     std::vector<std::string> failed, unavailable;
     for (const auto &[sid, s] : r.steps)
         if (s.status == "failed") failed.push_back(sid);
@@ -868,11 +891,11 @@ int import_main(Args a) {
                 if (why.empty()) why = "the input folders (see the log)";
                 log("update: not started: " + why + "; the current files are kept");
                 discard_next(data);
-                return finish(old_s("status"), {{"error", str("Update not applied: " + why)}, {"failed_at", str("inputs")}});
+                return finish(old_status, {{"error", str("Update not applied: " + why)}, {"failed_at", str("inputs")}});
             }
             log(fmt("update: the new build has more failed steps (%zu) than the current import (%zu); the current files are kept", failed.size(), old_failed));
             discard_next(data);
-            return finish(old_s("status"), {{"error", str(fmt("Update not applied: %zu step(s) failed", failed.size()))},
+            return finish(old_status, {{"error", str(fmt("Update not applied: %zu step(s) failed", failed.size()))},
                                             {"failed_at", str(failed.empty() ? "recipe" : first_failed())}});
         }
         std::vector<std::string> ov;
@@ -890,7 +913,7 @@ int import_main(Args a) {
                           {"status", str(failed.empty() ? "imported" : "partial")}});
         if (!try_swap(data)) {
             state.set("next", done);
-            return finish(old_s("status"), {{"error", str("Update ready: it is applied the next time the launcher starts")}});
+            return finish(old_status, {{"error", str("Update ready: it is applied the next time the launcher starts")}});
         }
         for (const auto &[k, v] : done.fields) state.set(k, v);
         return finish(done.get("status")->s);
