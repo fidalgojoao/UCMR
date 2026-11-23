@@ -206,27 +206,28 @@ std::string text_of(const Value &v);
 
 Value page_cheats(const State &state) {
     const Value &config = state.config;
-    Value items = array(), debug = array();
+    Value items = array();
     items.items.push_back(label("native:cheats:intro",
                                 "Switches the developers built into the games. They take effect when a game launches and "
                                 "require update 1.02.",
                                 MUTED, CARD, 9));
-    for (auto &cheat : cheat_list()) {
-        Value &to = cheat[3] == "debug" ? debug : items;
-        if (to.items.size() > (&to == &items ? 1u : 0u)) to.items.push_back(separator());
+    // one card: the switches, then debug mode and the game speed (the debug section's rows come last)
+    std::vector<std::vector<std::string>> cheats = cheat_list();
+    std::stable_partition(cheats.begin(), cheats.end(), [](const auto &c) { return c[3] != "debug"; });
+    for (auto &cheat : cheats) {
+        if (items.items.size() > 1u) items.items.push_back(separator());
         const std::string key = "cheat_" + cheat[0];
-        to.items.push_back(row("native:cheats:row:" + key, cheat[1], cheat[2],
-                               toggle("native:cheats:" + key, config_flag(config, key))));
+        items.items.push_back(row("native:cheats:row:" + key, cheat[1], cheat[2],
+                                  toggle("native:cheats:" + key, config_flag(config, key))));
     }
-    if (!debug.items.empty()) debug.items.push_back(separator());
-    debug.items.push_back(row("native:cheats:row:game_speed", "Game speed",
+    items.items.push_back(separator());
+    items.items.push_back(row("native:cheats:row:game_speed", "Game speed",
                               "Slows the game down or speeds it up, with the presets of the games' own Clock menus. "
                               "Works without debug mode, in all three games; keep Normal for online play.",
                               choice("native:cheats:game_speed", Value::text(config_str(state, "game_speed", "1")),
                                      GAME_SPEEDS, "")));
     Value page = array();
     page.items.push_back(section("native:cheats", "Developer switches", std::move(items)));
-    page.items.push_back(section("native:cheats:debug", "Debug mode", std::move(debug)));
     page.items.push_back(unlocks_section(state));   // the right column
     return page;
 }
