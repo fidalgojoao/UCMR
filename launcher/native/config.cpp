@@ -304,6 +304,26 @@ Value launcher_defaults() {
     d.set("check_updates", Value::boolean(true));
     d.set("language", Value::text("1"));
     d.set("unlock", Value::boolean(false));
+    // every other launcher setting with the value it has while unset (2026-11-23: launcher.json records all of them),
+    // the same defaults play.cpp and the pages use
+    d.set("unlock_rewards", Value::boolean(false));
+    d.set("torch_forward", Value::boolean(true));
+    d.set("no_dof", Value::boolean(false));
+    d.set("hires_shadows", Value::boolean(false));
+    d.set("full_res_textures", Value::boolean(false));
+    d.set("movie_stretch", Value::boolean(false));
+    d.set("anisotropy", Value::text("0"));
+    d.set("u3_exposure", Value::text("0"));
+    d.set("speakers", Value::text("auto"));
+    d.set("job_sleep", Value::text("auto"));
+    d.set("low_vram", Value::text("off"));
+    d.set("game_speed", Value::text("1"));
+    for (const char *cheat : {"invincible", "ammo", "noreload", "grenades", "onehit", "debug"})
+        d.set(std::string("cheat_") + cheat, Value::boolean(false));
+    d.set("u3mp_voice", Value::text("open"));
+    d.set("u3mp_voice_key", Value::text("T"));
+    d.set("u3mp_voice_volume", Value::text("1"));
+    d.set("u3mp_keep_ps3", Value::boolean(false));
     return d;
 }
 

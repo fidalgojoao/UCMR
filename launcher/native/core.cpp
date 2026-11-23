@@ -2301,6 +2301,72 @@ void every(long long ms, Fn fn) {   // a repeating timer
     after(ms, *repeat);
 }
 
+// launcher.json records every setting (owner, 2026-11-23): next to the launcher's own keys (config.cpp fills the
+// unset ones with their defaults), each game's runtime settings as the game uses them ("games".<game>."runtime": every
+// key of probe-<game>.ini, defaults included) and the online section's settings ("online": u3-online.json as it is:
+// servers, accounts, saved DNS servers; passwords and tokens stay the Windows-encrypted blobs that file holds). The
+// game and the online program keep reading their own files; a missing one is made again from this record.
+const char *const RECORD_GAMES[] = {"u1", "u2", "u3"};
+std::string online_settings_file() { return join(g.user_dir, "u3-online.json"); }
+long long g_record_seen = -2;   // the sum of the recorded files' times when they were last recorded
+
+bool write_text_file(const std::string &path, const std::string &text) {   // through a temporary file
+    const std::wstring tmp = wide(path + ".tmp");
+    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD put = 0;
+    const bool ok = WriteFile(h, text.data(), (DWORD)text.size(), &put, nullptr) && put == text.size();
+    CloseHandle(h);
+    return ok && MoveFileExW(tmp.c_str(), wide(path).c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
+long long recorded_times() {
+    long long t = mtime_of(online_settings_file());
+    for (const char *game : RECORD_GAMES) t += mtime_of(ini_file(game));
+    return t;
+}
+
+void record_settings() {   // only writes launcher.json when something changed
+    const long long seen = recorded_times();
+    if (seen == g_record_seen) return;
+    g_record_seen = seen;
+    bool changed = false;
+    Value *games = g.config.get("games");
+    if (!games || !games->is_object()) games = &g.config.set("games", Value::object());
+    for (const char *game : RECORD_GAMES) {
+        Value &entry = games->setdefault(game, Value::object());
+        const Value runtime = read_ini(game);
+        const Value *old = entry.get("runtime");
+        if (!runtime.fields.empty() && (!old || json::dump(*old, false) != json::dump(runtime, false))) {
+            entry.set("runtime", runtime);
+            changed = true;
+        }
+    }
+    Value online;
+    if (is_file(online_settings_file()) && json::parse(read_file(online_settings_file()), online) && online.is_object()) {
+        const Value *old = g.config.get("online");
+        if (!old || json::dump(*old, false) != json::dump(online, false)) {
+            g.config.set("online", online);
+            changed = true;
+        }
+    }
+    if (changed) write_config();
+}
+
+void restore_settings() {   // before the online program and the game read them: a missing file comes back
+    const Value *online = g.config.get("online");
+    if (online && online->is_object() && !online->fields.empty() && !is_file(online_settings_file())) {
+        CreateDirectoryW(wide(g.user_dir).c_str(), nullptr);
+        write_text_file(online_settings_file(), json::dump(*online, true));
+    }
+    const Value *games = g.config.get("games");
+    for (const char *game : RECORD_GAMES) {
+        const Value *entry = games && games->is_object() ? games->get(game) : nullptr;
+        const Value *runtime = entry && entry->is_object() ? entry->get("runtime") : nullptr;
+        if (runtime && runtime->is_object() && !runtime->fields.empty() && !is_file(ini_file(game))) write_ini(game, *runtime);
+    }
+}
+
 // Logs of earlier runs are kept LOG_DAYS days (log_history.h); at every start the older ones go, also when nothing
 // ran since: the imports' logs (U3, U2, the U3 recipe's) and each game's run copies (attempts), hang reports, hang
 // dumps and memory records
@@ -2356,6 +2422,7 @@ void start(const std::string &root, const Value &args) {
         if (json::parse(t.second, cfg) && cfg.is_object()) g.config = cfg;
     }
     if (!game_entry(game_key())) g.config.set("game", Value::text("u1"));
+    restore_settings();   // a game settings file or the online settings missing: made again from launcher.json's record
     for (const char *game : GAME_KEYS) {   // the ini is the source of truth for bindings, since the in-game menu edits it;
                                            // an ini with none yet gets the launcher's copy
         Value *games = g.config.get("games");
@@ -2369,6 +2436,7 @@ void start(const std::string &root, const Value &args) {
     if (!g.gpu_name.empty())
         g.recommended = text_call([](char *o, int c) { return un_gpu_query("recommend", g.gpu_name.c_str(), -1, o, c); }).second;
     write_config();   // persist any migrations un_config_read applied, even if nothing else changes
+    record_settings();
     g.detail = "During play, Insert or R3 + L2 shows the in-game menu.";
     select_game(game_key(), false);
     std::string saved = text(g.config, "tab");
@@ -2386,6 +2454,7 @@ void start(const std::string &root, const Value &args) {
     every(200, []() { update_op("tick"); });
     every(200, []() { online_tick(); });
     every(1000, []() { u3_poll(); u2_poll(); });
+    every(2000, record_settings);   // the game's in-game menu and the online section change their own files
     after(4000, auto_updates_after_launcher);
     after(3000, []() { un_update_cleanup(wide(g.root).c_str()); });
     after(5000, prune_logs);
