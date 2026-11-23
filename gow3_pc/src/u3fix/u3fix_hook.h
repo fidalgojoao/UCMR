@@ -23,6 +23,10 @@ bool install_package_log(unsigned char *image, uint64_t size);
 bool install_counter_wait_log(unsigned char *image, uint64_t size);
 // a parked job's wait that can never end is ended when its work is done (stuck_counter.cpp)
 bool install_stuck_counter(unsigned char *image, uint64_t size);
+// an async job counter on the start-of-frame list is given back once, by the list (async_counter_once.cpp)
+bool install_async_counter_once(unsigned char *image, uint64_t size);
+// the physics casts' cleanup does not run in the middle of a cast kick (cast_list_guard.cpp)
+bool install_cast_list_guard(unsigned char *image, uint64_t size);
 // asks for the counter to be settled when the wait can never end; true when asked
 bool consider_stuck_wait(const unsigned char *counter, int64_t target, int mode, int64_t value, int64_t waited_ms,
                          const char *chain);
