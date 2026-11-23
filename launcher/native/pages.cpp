@@ -1945,6 +1945,26 @@ std::string fixed1(double v) {
     return b;
 }
 
+// Crossplay (2026-11-23: a placeholder for later): the console packages that will let PS3 and PS4 players play with the
+// PC players. The IMPORT buttons are greyed out until the package makers exist.
+Value crossplay_section(const std::string &p, const std::string &game) {
+    const auto later = [&](const std::string &key) {
+        Value b = button(p + "crossplay:" + key, "IMPORT", "primary");
+        b.set("disabled", Value::boolean(true));
+        return b;
+    };
+    std::vector<Value> rows;
+    rows.push_back(row(p + "row:crossplay_ps3", "PS3 package maker",
+                       "Makes an update package of " + game + " for a PS3 (or RPCS3), so PS3 players can play with you. "
+                       "Coming in a later version.",
+                       later("ps3")));
+    rows.push_back(row(p + "row:crossplay_ps4", "PS4 package maker",
+                       "Makes an update package of " + game + " for a PS4 or PS5, so PS4 and PS5 players can play with "
+                       "you. Coming in a later version.",
+                       later("ps4")));
+    return section(p + "crossplay", "Crossplay", with_separators(std::move(rows)));
+}
+
 Value page_u3mp(const State &state) {
     const std::string p = "native:u3mp:";
     const Value &mp = mp_of(state, "u3");
@@ -2085,6 +2105,7 @@ Value page_u3mp(const State &state) {
     page.items.push_back(std::move(set_up));
     page.items.push_back(section(p + "storage", "Storage", with_separators(std::move(storage))));
     page.items.push_back(section(p + "voice", "Voice chat", with_separators(std::move(voice))));
+    page.items.push_back(crossplay_section(p, "Uncharted 3"));
     return page;
 }
 
@@ -2179,6 +2200,7 @@ Value page_u2mp(const State &state) {
     Value set_up = section(p + "setup", "Set up multiplayer", with_separators(std::move(setup)));
     set_up.set("note", Value::text("New here? Do these four steps in order."));
     page.items.push_back(std::move(set_up));
+    page.items.push_back(crossplay_section(p, "Uncharted 2"));
     return page;
 }
 

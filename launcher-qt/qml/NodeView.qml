@@ -239,6 +239,7 @@ Item {
             text: root.node.text
             kind: root.node.kind
             navId: root.node.id || ""
+            enabled: !root.node.disabled   // "disabled": true: greyed out (a feature still to come)
             onClicked: backend.act(root.node.id, "button")
         }
     }
