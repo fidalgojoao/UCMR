@@ -36,6 +36,11 @@ struct Inputs {
 };
 
 std::vector<std::string> full_import_problems(Inputs &inp);
+// a newer layout of the server's net18.bin, adapted on this PC (net18adapt.cpp): makes <new_usrdir>/net18-remap.json
+// from one of the known versions in `bases`; "" when made (or not needed), else why not
+std::string adapt_net18(const fs::path &new_usrdir, const std::vector<fs::path> &bases);
+// that file's text when it is there and made for the net18.bin with this sha256
+std::optional<std::string> local_net18_remap_text(const fs::path &usrdir, const std::string &sha);
 std::vector<fs::path> scan_dirs(const std::vector<fs::path> &roots, int max_depth = 4);
 
 // rebuild_overlays: the recipe over the input folders into `out`; returns its exit code (0, 1 failed steps, 2 inputs)

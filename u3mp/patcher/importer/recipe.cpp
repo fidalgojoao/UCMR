@@ -528,7 +528,8 @@ std::vector<std::string> full_import_problems(Inputs &inp) {
     const std::set<std::string> want = accepted_net18_sha256();
     note_read(d2 / "net18.bin");
     const std::string have = sha256_file(d2 / "net18.bin");
-    if (!want.empty() && !want.count(have))
+    // a newer layout adapted on this PC (net18adapt.cpp) counts as known
+    if (!want.empty() && !want.count(have) && !local_net18_remap_text(d2, have))
         out.push_back("the game data folder " + S(d2) + " holds a net18.bin version this recipe does not know (sha256 " + have +
                       "): the menus and modes cannot be converted from it. Enter the community server DNS in \"Set up multiplayer\" and "
                       "import again: the import then downloads the server's current game data. If that one is new too, report this hash so "

@@ -149,6 +149,20 @@ int dc_recipes(const std::vector<std::string> &argv) {
                 remaps[h] = std::move(m);
             }
     }
+    // a newer layout the import adapted on this PC (u3import, net18adapt.cpp): net18-remap.json next to that net18.bin,
+    // in the same form, for exactly that file (its sha256)
+    if (const std::string d2 = a.get("--ps3-data2", ""); !d2.empty() && fs::exists(upath(d2) / "net18-remap.json")) {
+        json::Value r;
+        if (json::parse(text_file(upath(d2) / "net18-remap.json"), r) && r.get("sha256") && r.get("size") && r.get("runs") &&
+            r.get("words")) {
+            Remap m;
+            m.size = uint64_t(r.get("size")->i);
+            for (const json::Value &x : r.get("runs")->items)
+                m.runs.push_back({uint64_t(x.items.at(0).i), uint64_t(x.items.at(1).i), uint64_t(x.items.at(2).i)});
+            for (const json::Value &x : r.get("words")->items) m.words.push_back({uint64_t(x.items.at(0).i), uint32_t(x.items.at(1).i)});
+            remaps.emplace(r.get("sha256")->s, std::move(m));   // a release's own entry for the same file wins
+        }
+    }
     // a newer layout of the server's net18.bin rebuilt in the reference layout (unmapped bytes stay zero: entries the
     // server removed)
     auto to_reference_layout = [&](const Bytes &d) -> std::optional<Bytes> {
