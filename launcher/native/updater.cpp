@@ -630,10 +630,8 @@ void start_apply(const std::wstring &root, const std::wstring &staged) {
 // Deletes the leftovers of a finished or aborted update. Failures are ignored, since some files may still be open.
 void cleanup(const std::wstring &root) {
     const std::wstring folder = join(root, L"update");
-    if (GetFileAttributesW(folder.c_str()) == INVALID_FILE_ATTRIBUTES) return;
-    for (const std::wstring &name : {std::wstring(L"old"), std::wstring(L"staged"), widen(ASSET), widen(ASSET) + L".part"})
-        remove_tree(join(folder, name));
-    RemoveDirectoryW(folder.c_str());
+    // the whole folder (old, staged, the zip and its .part, and anything an older launcher left there)
+    remove_tree(folder);
 }
 
 std::vector<long long> version_of(const char *text) { return parse_version(text ? text : ""); }

@@ -182,6 +182,51 @@ std::string sfo_text(const std::wstring &folder, const char *key) {
     return f->kind == Value::String ? f->s : f->kind == Value::Int ? std::to_string(f->i) : "";
 }
 
+// Deletes a tree; failures are ignored (a file still open stays). Links go, their targets are not entered.
+void remove_tree(const std::wstring &path) {
+    const DWORD a = GetFileAttributesW(path.c_str());
+    if (a == INVALID_FILE_ATTRIBUTES) return;
+    if ((a & FILE_ATTRIBUTE_DIRECTORY) && !(a & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW(join(path, L"*").c_str(), &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                if (wcscmp(fd.cFileName, L".") && wcscmp(fd.cFileName, L"..")) remove_tree(join(path, fd.cFileName));
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
+        }
+    }
+    if (a & FILE_ATTRIBUTE_DIRECTORY) RemoveDirectoryW(path.c_str());
+    else DeleteFileW(path.c_str());
+}
+
+// The files of a boot view that are not chosen any more (the update dropped them) go, and the views of this title's
+// other versions too: only the view of the update in use is kept (each is about 90 MB).
+void prune_views(const std::wstring &view, const std::wstring &title,
+                 const std::map<std::wstring, std::pair<std::wstring, std::wstring>> &chosen) {
+    std::vector<std::wstring> files;
+    files_under(view, L"", files);
+    for (const std::wstring &rel : files) {   // rel starts with "\"; only the kinds of file a view copies are looked at
+        const std::wstring low = lower(rel.substr(1));
+        const bool copied_kind = low.rfind(L"sce_module\\", 0) == 0 || low.rfind(L"sce_sys\\", 0) == 0 || low == L"eboot.bin" ||
+                                 low == L"big2-ps4_shipping.elf" || low == L"big3-ps4_shipping.elf";
+        if (copied_kind && !chosen.count(low)) DeleteFileW((view + rel).c_str());
+    }
+    const std::wstring views = view.substr(0, view.find_last_of(L'\\')), prefix = lower(L"boot-" + title + L"-");
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(join(views, L"*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    std::vector<std::wstring> old;
+    do {
+        const std::wstring name = fd.cFileName;
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && lower(name).rfind(prefix, 0) == 0 &&
+            lower(join(views, name)) != lower(view))
+            old.push_back(join(views, name));
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    for (const std::wstring &p : old) remove_tree(p);
+}
+
 // The preparation only reads the executables, sce_module and sce_sys, so just those are copied into analysis\views,
 // with the update's version of a file taking priority over the game's. That is roughly 90 MB, and a file is copied
 // again only after its source changes. Everything else the runtime reads from the game with the base and update laid
@@ -249,6 +294,7 @@ std::string boot_view(const std::wstring &root, const std::wstring &base, const 
         CloseHandle(outf);
         if (!ok) throw Failure{os_error(dest, code)};
     }
+    prune_views(view, widen(title.empty() ? "game" : title), chosen);
     return utf8(view);
 }
 
