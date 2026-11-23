@@ -553,6 +553,15 @@ Value build_image(const fs::path &patcher, const fs::path &game, const fs::path 
     fs::create_directories(out);
     const fs::path work = out / "_work";
     fs::create_directories(work);
+    // _work (the game view, the prepared image) and an unfinished boot-linked.bin.tmp go however this ends
+    struct Cleanup {
+        fs::path work, tmp;
+        ~Cleanup() {
+            rmtree(work);
+            std::error_code ec;
+            fs::remove(tmp, ec);
+        }
+    } cleanup{work, out / "boot-linked.bin.tmp"};
     lg("Preparing the retail Uncharted 3 image with the port's own code ...");
     const Bytes raw = prepare_base(game, work, b, lg, update);
     lg("  base image ok (sha256 " + text_of(b.info, "base_sha256").substr(0, 12) + "...)");
@@ -579,12 +588,10 @@ Value build_image(const fs::path &patcher, const fs::path &game, const fs::path 
     const std::string k = with_keys(image, ps3_elf, out / "boot-linked.bin", lg);
     std::error_code ec;
     if (k == "none" && fs::is_regular_file(out / "boot-linked.bin", ec)) {
-        rmtree(work);
         throw KeysMissing("no decrypted PS3 1.19 EBOOT.elf of your own copy of the game for the online profile keys; the current multiplayer image stays");
     }
     write_bytes(out / "boot-linked.bin.tmp", image);
     fs::rename(out / "boot-linked.bin.tmp", out / "boot-linked.bin");
-    rmtree(work);
     lg("  multiplayer image v" + version + " ok (sha256 " + digest + ")");
     return obj({{"version", str(version)},
                 {"sha256", str(digest)},

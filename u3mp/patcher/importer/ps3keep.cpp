@@ -69,7 +69,25 @@ std::vector<fs::path> ps3keep_roots(const fs::path &data) {
     return keep;
 }
 
-void ps3keep_record(const std::vector<fs::path> &roots, const fs::path &data) { record_reads(roots, data / READS); }
+void ps3keep_record(const std::vector<fs::path> &roots, const fs::path &data) {
+    // every run adds the files it read once: lines an earlier run added already are dropped first, so the list stays as
+    // long as the number of files ever read (all of them stay: a step that does not run again now may need its files
+    // at a later update, from the kept copy)
+    std::error_code ec;
+    if (fs::is_regular_file(data / READS, ec)) {
+        std::set<std::string> seen;
+        std::string t, all = read_text(data / READS);
+        size_t lines = 0;
+        for (std::string l : split(all, '\n')) {
+            l = strip(l);
+            if (l.empty()) continue;
+            lines++;
+            if (seen.insert(lower(l)).second) t += l + "\r\n";
+        }
+        if (seen.size() != lines) write_text(data / READS, t);
+    }
+    record_reads(roots, data / READS);
+}
 
 namespace {
 
@@ -119,6 +137,23 @@ std::pair<std::string, std::optional<std::pair<std::string, std::string>>> place
         }
     if (!elf.empty() && lower(abspath(P(elf))) == q) return {"elf/" + S(P(p).filename()), std::nullopt};
     return {"", std::nullopt};
+}
+
+// the PS3 original of a kept file (the reverse of place); "" when none of the given folders is the one it came from
+std::string original_of(const std::string &rel, const std::vector<std::string> &roots, const std::string &elf) {
+    const std::vector<std::string> segs = split(rel, '/');
+    if (segs.size() < 2) return "";
+    if (segs[0] == "elf")
+        return segs.size() == 2 && !elf.empty() && lower(S(P(elf).filename())) == lower(segs[1]) ? abspath(P(elf)) : "";
+    for (const std::string &r : roots) {
+        if (root_id(P(r)) != segs[0]) continue;
+        if (segs.size() == 2) return S(P(r).parent_path()) + "\\" + segs[1];   // the file next to the folder (PARAM.SFO)
+        if (lower(segs[1]) != lower(S(P(r).filename()))) return "";
+        std::string o = r;
+        for (size_t k = 2; k < segs.size(); k++) o += "\\" + segs[k];
+        return o;
+    }
+    return "";
 }
 
 std::string copy_verified(const fs::path &src, const fs::path &dst) {
@@ -249,6 +284,30 @@ Value ps3keep_keep(const fs::path &data, const std::vector<fs::path> &roots0, co
         }
         if (it.root) mroots.set(it.root->first, str(it.root->second));
     }
+    // Kept files nothing needs any more: their PS3 original is still in one of the player's folders, but no import read
+    // it (ps3-reads.txt) and a full import does not need it (ps3-needed.tsv). Deleted; the original stays where it is.
+    {
+        std::set<std::string> planned;   // lower case
+        for (const Item &it : plan) planned.insert(lower(it.rel));
+        std::set<std::string> wanted;
+        for (const std::string &p : want) wanted.insert(lower(p));
+        std::vector<std::string> unused;
+        for (const auto &[rel, f] : files.fields) {
+            if (planned.count(lower(rel))) continue;
+            const std::string orig = original_of(rel, roots, elf);
+            if (orig.empty() || wanted.count(lower(orig)) || !fs::is_regular_file(P(orig), ec)) continue;
+            unused.push_back(rel);
+        }
+        for (const std::string &rel : unused) {
+            const fs::path p = kept / P(rel);
+            std::error_code e2;
+            if (fs::exists(p, e2) && !fs::remove(p, e2)) continue;
+            files.remove(rel);
+            for (fs::path d = p.parent_path(); S(d).size() > S(kept).size() && fs::is_empty(d, e2); d = d.parent_path())
+                if (!fs::remove(d, e2)) break;
+        }
+        if (!unused.empty()) lg(fmt("PS3 files: %zu kept file(s) no import needs any more were removed from the kept copy", unused.size()));
+    }
     // files kept earlier whose PS3 original is gone stay (they are then the only copy)
     std::vector<std::string> gone;
     for (const auto &[rel, f] : files.fields)
@@ -269,17 +328,19 @@ Value ps3keep_keep(const fs::path &data, const std::vector<fs::path> &roots0, co
         size += uint64_t(f.get("size")->i);
         if (f.get("how") && f.get("how")->s == "copy") extra += uint64_t(f.get("size")->i);
     }
+    // counted before m.set: a new key in m moves its fields, and `files` (a reference into m) with them
+    const size_t n_files = files.fields.size();
     std::string lost_s;
     for (const auto &l : lost) lost_s += (lost_s.empty() ? "" : ", ") + l;
     m.set("complete", Value::boolean(lost.empty()));
     m.set("state", obj({{"complete", Value::boolean(lost.empty())},
-                        {"files", num((long long)files.fields.size())},
+                        {"files", num((long long)n_files)},
                         {"size", num((long long)size)},
                         {"copied_size", num((long long)extra)},
                         {"folder", str(S(kept))},
                         {"error", str(lost.empty() ? "" : "the kept files are not found as: " + lost_s)}}));
     write_text(kept / "manifest.json", dump_indent1(m));
-    lg(fmt("PS3 files: %zu kept (%.1f GB; %d new hard links, %d verified copies, %d unchanged)", files.fields.size(), size / 1e9, linked, copied, same) +
+    lg(fmt("PS3 files: %zu kept (%.1f GB; %d new hard links, %d verified copies, %d unchanged)", n_files, size / 1e9, linked, copied, same) +
        (lost.empty() ? "" : "; NOT complete: " + m.get("state")->get("error")->s));
     if (ev)
         ev(obj({{"phase", str("ps3keep")},

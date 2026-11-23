@@ -635,8 +635,9 @@ struct State {
     Value *done(const std::string &id) { return d.get("steps")->get(id); }
     // fp = the step's fingerprint, parts = what it is made of (FP_VERSION; recipe.cpp before it recorded only "fp",
     // made like legacy_fingerprint)
+    // jobs = the step's job folders under <out>/scratch, so they can be deleted once no step uses them
     void mark(const std::string &id, const Value &outputs, const std::string &status, const std::string &note = "", const std::string &fp = "",
-              const Value &parts = Value()) {
+              const Value &parts = Value(), const std::vector<std::string> &jobs = {}) {
         Value r = obj({{"status", str(status)},
                        {"when", str(now_text())},
                        {"recipe_version", str(recipe_version())},
@@ -647,11 +648,49 @@ struct State {
             r.set("fpv", num(FP_VERSION));
             r.set("parts", parts);
         }
+        if (!jobs.empty()) r.set("jobs", strings_of(jobs));
         d.get("steps")->set(id, r);
         save();
     }
+    static Value strings_of(const std::vector<std::string> &v) {
+        Value a;
+        a.kind = Value::Array;
+        for (const auto &x : v) a.items.push_back(str(x));
+        return a;
+    }
     static constexpr long long FP_VERSION = 2;
 };
+
+// a step's job folders (rendered into <out>/scratch/<job>)
+std::vector<std::string> step_jobs(const Value &s) {
+    std::vector<std::string> j;
+    if (!val_s(s, "job").empty()) j.push_back(val_s(s, "job"));
+    for (const auto &w : val_list(s, "with_jobs")) j.push_back(w);
+    return j;
+}
+
+// ------------------------------------------------------------------------------------------------ leftovers
+// <out>/<rel> for a path the recipe recorded (state.json "outputs", "jobs") when it lies inside the recipe's own work\ or
+// scratch\ folder; anything else is never deleted
+std::optional<fs::path> own_path(const fs::path &out, const std::string &rel) {
+    const std::vector<std::string> segs = split(rel, '/');
+    if (segs.size() < 2 || (segs[0] != "work" && segs[0] != "scratch")) return std::nullopt;
+    for (const std::string &s : segs)
+        if (s.empty() || s == "." || s == ".." || s.find_first_of("\\:") != std::string::npos) return std::nullopt;
+    return out / P(win(rel));
+}
+
+// deletes a recorded file and the folders it leaves empty (up to work\ or scratch\); true when it was there
+bool remove_own_file(const fs::path &out, const std::string &rel) {
+    const auto p = own_path(out, rel);
+    if (!p || !is_file(*p)) return false;
+    std::error_code ec;
+    if (!fs::remove(*p, ec)) return false;
+    const std::string top = S(out / P(split(rel, '/')[0]));
+    for (fs::path d = p->parent_path(); S(d).size() > top.size() && is_dir(d) && fs::is_empty(d, ec); d = d.parent_path())
+        if (!fs::remove(d, ec)) break;
+    return true;
+}
 
 // the C++ sources built into u3fix.exe (their code counts through the code ids) and notes for people: not step data
 bool code_or_notes(const std::string &f) {
@@ -1049,8 +1088,9 @@ struct InputMissing : std::runtime_error {
 };
 
 // ------------------------------------------------------------------------------------------------ copy lists
+// claimed: every file the list names (lower case), copied or not
 Value step_copy_list(const Value &s, const Inputs &inp, const fs::path &out, const std::vector<std::string> &langs,
-                     const std::function<void(const std::string &)> &lg) {
+                     const std::function<void(const std::string &)> &lg, std::set<std::string> &claimed) {
     const std::vector<Row> rows = read_tsv(recipe_dir() / "lists" / P(val_s(s, "list")));
     auto kind = [&](const char *k) -> std::optional<fs::path> {
         auto it = inp.ps3.find(k);
@@ -1097,6 +1137,7 @@ Value step_copy_list(const Value &s, const Inputs &inp, const fs::path &out, con
             }
             const fs::path dp = out / "work" / P(r.at("overlay")) / P(dest);
             const std::string rel = rel_of(dp, out);
+            claimed.insert(lower(rel));
             if (lv.empty() && present(dp) && sha256_cached(dp) == r.at("sha256")) {
                 outputs.set(rel, str(r.at("sha256")));
                 continue;
@@ -1279,7 +1320,9 @@ int rebuild_overlays(const RecipeArgs &a, const std::function<void(const std::st
     }
     const fs::path out = absp(P(a.out));
     fs::create_directories(out / "_recipe");
-    std::ofstream logf(out / "_recipe" / "log.txt", std::ios::binary | std::ios::app);
+    // a full run starts the log afresh (only the last full run's lines stay); a selection (--only, --from) or a dry run adds
+    const bool full_run = a.only.empty() && a.from.empty() && !a.dry_run;
+    std::ofstream logf(out / "_recipe" / "log.txt", std::ios::binary | (full_run ? std::ios::trunc : std::ios::app));
     auto lg = [&](const std::string &msg) {
         print(msg);
         std::string m = msg;
@@ -1369,6 +1412,56 @@ int rebuild_overlays(const RecipeArgs &a, const std::function<void(const std::st
                 final_hash[rel] = hv;
             }
     }
+    // Steps no longer in steps/ORDER.txt: the files only they recorded are deleted; a file one of them changed that a
+    // current step records too is made again by its first writer (and the later steps see it changed); their job
+    // folders that no current step uses and their records go. Only recorded paths inside work\ and scratch\ are touched.
+    std::map<size_t, std::string> remake;   // first writer -> why it runs again
+    if (!steps.empty()) {
+        std::set<std::string> current, current_jobs, current_files;   // current_files: lower case
+        for (const Value &s : steps) {
+            current.insert(val_s(s, "id"));
+            for (const auto &j : step_jobs(s)) current_jobs.insert(j);
+        }
+        std::map<std::string, size_t> first_writer;   // lower case rel -> step
+        for (const auto &[id, rec] : records.fields)
+            if (current.count(id))
+                if (const Value *o = rec.get("outputs"))
+                    for (const auto &[rel, hv] : o->fields) current_files.insert(lower(rel));
+        for (const auto &[rel, ws] : writers) first_writer.emplace(lower(rel), ws.front());
+        std::vector<std::string> gone;
+        for (const auto &[id, rec] : records.fields)
+            if (!current.count(id)) gone.push_back(id);
+        size_t n_files = 0, n_jobs = 0;
+        for (const std::string &id : gone) {
+            const Value &rec = *records.get(id);
+            if (const Value *o = rec.get("outputs"))
+                for (const auto &[rel, hv] : o->fields) {
+                    if (current_files.count(lower(rel))) {
+                        const auto w = first_writer.find(lower(rel));
+                        if (w != first_writer.end() && !remake.count(w->second))
+                            remake[w->second] = "it makes " + rel + ", which the removed step " + id + " changed";
+                    } else if (a.dry_run) {
+                        const auto p = own_path(out, rel);
+                        if (p && is_file(*p)) n_files++;
+                    } else if (remove_own_file(out, rel))
+                        n_files++;
+                }
+            for (const std::string &j : val_list(rec, "jobs")) {
+                const auto p = own_path(out, "scratch/" + j);
+                if (current_jobs.count(j) || !p || !is_dir(*p)) continue;
+                if (!a.dry_run) rmtree(*p);
+                n_jobs++;
+            }
+            if (!a.dry_run) state.d.get("steps")->remove(id);
+        }
+        if (!gone.empty()) {
+            if (!a.dry_run) state.save();
+            std::string l;
+            for (const auto &g : gone) l += (l.empty() ? "" : ", ") + g;
+            lg(fmt("steps no longer in the recipe: %zu (%s): %zu of their files and %zu job folder(s) %s; %zu step(s) make their files again", gone.size(),
+                   l.c_str(), n_files, n_jobs, a.dry_run ? "would be removed" : "removed", remake.size()));
+        }
+    }
     auto missing_inputs = [&](const Value &s) {
         std::string l;
         for (const auto &n : val_list(s, "needs")) {
@@ -1449,9 +1542,13 @@ int rebuild_overlays(const RecipeArgs &a, const std::function<void(const std::st
                     forced[w] = "it makes " + rel + ", which " + val_s(steps[i], "id") + " (running again) edits";
             }
     }
+    for (const auto &[w, why] : remake)
+        if (plan[w].reason.empty() && !forced.count(w)) forced[w] = why;
     std::set<std::string> dirty;   // --dry-run: the recorded files of the steps that would run
     bool started = a.from.empty();
     int c_ok = 0, c_skipped = 0, c_already = 0, c_failed = 0, c_unavail = 0;
+    bool jobs_added = false;   // records made before they listed their job folders: added
+    double copy_secs = 0;      // the copy-ps3-* steps: PS3 files copied as they are (speech and sound streams, textures)
     const auto t_all = std::chrono::steady_clock::now();
     for (size_t i = 0; i < steps.size(); i++) {
         const Value &s = steps[i];
@@ -1492,6 +1589,10 @@ int rebuild_overlays(const RecipeArgs &a, const std::function<void(const std::st
                 state.save();
                 rec = state.done(sid);
             }
+            if (!a.dry_run && !rec->get("jobs") && !step_jobs(s).empty()) {
+                rec->set("jobs", State::strings_of(step_jobs(s)));
+                jobs_added = true;
+            }
             lg(head + ": already applied, unchanged since " + val_s(*rec, "when") + (pl.carried ? " (fingerprint carried over)" : ""));
             c_already++;
             continue;
@@ -1520,7 +1621,7 @@ int rebuild_overlays(const RecipeArgs &a, const std::function<void(const std::st
                 }
             }
             if (okref) {
-                if (!a.dry_run) state.mark(sid, ref, "ok", "files already at the reference state", fp, parts);
+                if (!a.dry_run) state.mark(sid, ref, "ok", "files already at the reference state", fp, parts, step_jobs(s));
                 lg(head + ": already at the reference state (manifest hashes match)");
                 c_already++;
                 continue;
@@ -1536,21 +1637,47 @@ int rebuild_overlays(const RecipeArgs &a, const std::function<void(const std::st
         const auto t0 = std::chrono::steady_clock::now();
         lg(head + " ...");
         lg("        runs because " + why);
+        const Value before = rec && rec->get("outputs") ? *rec->get("outputs") : Value::object();   // its last run's files
         try {
             Value outputs;
-            if (kind == "copy-list") outputs = step_copy_list(s, inp, out, langs, lg);
+            std::set<std::string> claimed;   // copy-list: every file the list names (lower case)
+            if (kind == "copy-list") outputs = step_copy_list(s, inp, out, langs, lg, claimed);
             else if (kind == "script") outputs = step_script(s, inp, out, values, env, lg);
             else throw u3::Stop("unknown step kind '" + kind + "'");
-            state.mark(sid, outputs, "ok", "", fp, parts);
-            lg(fmt("        ok  %zu file(s)  %.1f s", outputs.fields.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()));
+            state.mark(sid, outputs, "ok", "", fp, parts, step_jobs(s));
+            const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            if (starts(sid, "copy-ps3-")) copy_secs += secs;
+            lg(fmt("        ok  %zu file(s)  %.1f s", outputs.fields.size(), secs));
+            // Files its last run recorded that the step no longer makes (a copy-list row or speech language gone, a
+            // "writes" pattern gone) and that no other step records are deleted. A file still named by the list or
+            // matched by a "writes" pattern stays even when this run left it out (a script records only what it changed).
+            const std::vector<std::string> pats = val_list(s, "writes");
+            std::set<std::string> others;   // lower case, filled on first need
+            bool others_read = false;
+            size_t dropped = 0;
+            for (const auto &[rel, hv] : before.fields) {
+                if (outputs.get(rel)) continue;
+                const bool still = kind == "copy-list" ? claimed.count(lower(rel)) != 0
+                                                       : std::any_of(pats.begin(), pats.end(), [&](const std::string &pt) { return fnmatch(rel, pt); });
+                if (still) continue;
+                if (!others_read) {
+                    others_read = true;
+                    for (const auto &[id, r] : state.d.get("steps")->fields)
+                        if (id != sid)
+                            if (const Value *o = r.get("outputs"))
+                                for (const auto &[orel, ohv] : o->fields) others.insert(lower(orel));
+                }
+                if (!others.count(lower(rel)) && remove_own_file(out, rel)) dropped++;
+            }
+            if (dropped) lg(fmt("        removed %zu file(s) its last run made that it no longer makes", dropped));
             c_ok++;
         } catch (const InputMissing &e) {
             // an accepted non-zero exit (an input such as the decrypted EBOOT.elf is not there yet): runs again next time
-            state.mark(sid, Value::object(), "unavailable", std::string(e.what()).substr(0, 500));
+            state.mark(sid, Value::object(), "unavailable", std::string(e.what()).substr(0, 500), "", Value(), step_jobs(s));
             lg(std::string("        SKIP, script found an input missing (") + e.what() + ")");
             c_unavail++;
         } catch (const std::exception &e) {
-            state.mark(sid, Value::object(), "failed", std::string(e.what()).substr(0, 500));
+            state.mark(sid, Value::object(), "failed", std::string(e.what()).substr(0, 500), "", Value(), step_jobs(s));
             lg(fmt("        FAILED after %.1f s: ", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()) + e.what());
             c_failed++;
             if (!a.continue_on_error) {
@@ -1559,8 +1686,10 @@ int rebuild_overlays(const RecipeArgs &a, const std::function<void(const std::st
             }
         }
     }
+    if (jobs_added) state.save();
     lg(fmt("done in %.0f s: ok %d, skipped %d, already %d, failed %d, unavailable %d", std::chrono::duration<double>(std::chrono::steady_clock::now() - t_all).count(),
            c_ok, c_skipped, c_already, c_failed, c_unavail));
+    if (!a.dry_run) lg(fmt("timing: ps3-streams-copy %.1f s", copy_secs));
     return c_failed ? 1 : 0;
 }
 
