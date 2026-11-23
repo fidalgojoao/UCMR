@@ -17,6 +17,7 @@
 
 #include "native.h"
 #include "json.h"
+#include "log_history.h"
 
 #include <cctype>
 #include <cstdint>
@@ -864,6 +865,7 @@ Result run_game(const Args &args, const std::wstring &game, const std::string &e
     }
     const std::wstring attempt = join(join(out, L"attempts"), name + L"-" + std::to_wstring(time_ns()));
     make_dirs(attempt);
+    prune_old_logs(join(out, L"attempts"), L"", L"");   // copies of runs older than LOG_DAYS days go
     CopyFileW(log_path.c_str(), join(attempt, name + L".log").c_str(), FALSE);
     CopyFileW(json_path.c_str(), join(attempt, name + L".json").c_str(), FALSE);
     if (args.boot)

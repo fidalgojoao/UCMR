@@ -1321,7 +1321,7 @@ int rebuild_overlays(const RecipeArgs &a, const std::function<void(const std::st
     }
     const fs::path out = absp(P(a.out));
     fs::create_directories(out / "_recipe");
-    // a full run starts the log afresh, the earlier ones kept as log.1.txt .. log.5.txt; a selection (--only, --from) or a
+    // a full run starts the log afresh, the earlier ones kept LOG_DAYS days as log.<date>.txt; a selection (--only, --from) or a
     // dry run adds
     const bool full_run = a.only.empty() && a.from.empty() && !a.dry_run;
     if (full_run) keep_log_history(out / "_recipe" / "log.txt");
