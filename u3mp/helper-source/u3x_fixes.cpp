@@ -4231,8 +4231,10 @@ extern "C" U3X_FN uint8_t *u3x_onb_by_room(void *be, uint64_t room) {
         if (s && onb_room(s) == room) return s;
     return nullptr;
 }
+extern "C" int u3x_room_cookie_index(void *be, uint32_t cookie);   // v7.244 (end of the file)
 extern "C" U3X_FN uint8_t *u3x_onb_by_cookie(void *be, uint32_t c) {
-    if (c >= 1 && c <= 4 && onb_be(be).bind[c - 1]) return onb_be(be).bind[c - 1];
+    const int k = u3x_room_cookie_index(be, c);   // v7.244: 1..4, or a PS3 player's match / party cookie
+    if (k >= 0 && onb_be(be).bind[k]) return onb_be(be).bind[k];
     ++ext_eb()[148];
     return nullptr;
 }
@@ -42588,6 +42590,7 @@ void u3h_smn_unknown(const uint8_t *m, uint32_t n);
 int u3h_smn_up(void);
 int u3h_ol_up(void);
 int u3x_lso_active(void);   // v7.239: the launcher has the account signed out (end of the file)
+int u3x_room_cookie_index(void *be, uint32_t cookie);   // v7.244: the binding a room cookie names, or -1 (end of the file)
 
 // this part (spec 2.2)
 void u3x_onb_member_link(uintptr_t base, uint8_t *ss, const char *name);
@@ -42737,8 +42740,10 @@ U3X_FN static uint32_t room_joined(void *be, uintptr_t base, uint8_t *m, uint32_
     const uint64_t room = rd<uint64_t>(m, 16);
 
     // which session: the cookie's, unless another binding's pending join asked for this room
-    const bool cookie_ok = cookie >= 1 && cookie <= 4;
-    uint8_t *ss = cookie_ok ? binding(be, cookie - 1) : nullptr;
+    // (v7.244: the cookie's binding: 1..4, or a PS3 player's match / party cookie, u3x_room_cookie_index)
+    const int cookie_k = u3x_room_cookie_index(be, cookie);
+    const bool cookie_ok = cookie_k >= 0;
+    uint8_t *ss = cookie_ok ? binding(be, cookie_k) : nullptr;
     uint64_t *pending = u3h_onb_pj();
     int asked = -1;
     if (room)
@@ -42752,7 +42757,7 @@ U3X_FN static uint32_t room_joined(void *be, uintptr_t base, uint8_t *m, uint32_
         }
         pending[asked] = 0;
     } else if (cookie_ok) {
-        pending[cookie - 1] = 0;
+        pending[cookie_k] = 0;
     }
     if (!ss) {
         ext_eb()[148]++;
@@ -43125,6 +43130,7 @@ void u3x_onb_strcpy(char *d, const char *s, uint32_t n);
 void u3x_onb_note(int slot);
 int u3x_onb_bound(void *be, uint8_t *ss);
 uint32_t u3x_onb_cookie(void *be, uint8_t *ss);
+uint32_t u3x_room_cookie_out(void *be, int k);   // v7.244: the cookie of binding k (end of the file)
 int32_t u3x_onb_send(const void *msg, uint32_t n);
 void u3x_onb_wire(uintptr_t base, const char *what, uint8_t *ss, uint64_t room, const char *b, int32_t v);
 void u3x_onb_rx(const uint8_t *p, uint32_t n);
@@ -43214,8 +43220,9 @@ U3X_FN int u3x_onb_bound(void *be, uint8_t *ss) {
 }
 
 // 4.4: binding index + 1, or 0 when the session is not attached
+// (v7.244: for the match / party session the PS3 game's cookie when the import supplied it, u3x_room_cookie_out)
 U3X_FN uint32_t u3x_onb_cookie(void *be, uint8_t *ss) {
-    return static_cast<uint32_t>(u3x_onb_bound(be, ss) + 1);
+    return u3x_room_cookie_out(be, u3x_onb_bound(be, ss));
 }
 
 // 4.5: one room message, over the session socket while that is in use, else as a community-link frame
@@ -43323,6 +43330,7 @@ extern "C" {
 void u3x_onb_note(int slot);
 int u3x_onb_bound(void *be, uint8_t *ss);
 uint32_t u3x_onb_cookie(void *be, uint8_t *ss);
+uint32_t u3x_room_cookie_out(void *be, int k);   // v7.244: the cookie of binding k (end of the file)
 int32_t u3x_onb_send(const void *msg, uint32_t n);
 void u3x_onb_wire(uintptr_t base, const char *what, uint8_t *ss, uint64_t room, const char *b, int32_t v);
 void u3x_onb_name_time(uintptr_t base, char *out);
@@ -43458,7 +43466,7 @@ extern "C" U3X_FN int64_t u3x_onb_s4(void *be, uint8_t *ss, uint32_t cap, uint32
     const int k = u3x_onb_bound(be, ss);
     if (k < 0) return -1;
     const uintptr_t base = base_of(be);
-    const uint32_t cookie = static_cast<uint32_t>(k) + 1;
+    const uint32_t cookie = u3x_room_cookie_out(be, k);   // v7.244: k + 1, or the PS3 match / party cookie
 
     u3h_onb_pj()[k] = 0;
     u3x_onb_wire(base, t_create, ss, field<uint64_t>(ss, S_ROOM), t_old, static_cast<int32_t>(cookie));
@@ -43520,7 +43528,7 @@ extern "C" U3X_FN int64_t u3x_onb_s6(void *be, uint8_t *ss, uint64_t room) {
     const int k = u3x_onb_bound(be, ss);
     if (k < 0) return -1;
     const uintptr_t base = base_of(be);
-    const uint32_t cookie = static_cast<uint32_t>(k) + 1;
+    const uint32_t cookie = u3x_room_cookie_out(be, k);   // v7.244: k + 1, or the PS3 match / party cookie
 
     u3h_onb_pj()[k] = room;
     u3x_onb_wire(base, t_join, ss, room, t_cookie, static_cast<int32_t>(cookie));
@@ -44831,3 +44839,96 @@ extern "C" U3X_FN [[clang::minsize]] int u3x_lso_retry(uintptr_t base) {
     lso::next_try = now + 3000;
     return 1;
 }
+
+// ===== v7.244: PS3 room cookies (pv): our match and party rooms carry the cookies a PS3 player's game can use =====
+// The room server keeps the cookie (offset 8) of a room's Create (303) and gives it back in its messages about that
+// room, also in the "room joined" (305) sent to a player who joins later. The PS3 game uses the address of its own
+// session object as its cookie and, when a 305 arrives, updates the session at the address the cookie names. Its match
+// and party session objects are at the same address on every PS3 running 1.19, so a PS3 player's cookie is valid on
+// every PS3; our cookies (binding index + 1, PS4 addresses are 64-bit) are not, and a PS3 player who joined a room a PC
+// player had made crashed. So, when the import supplied the PS3 game's two values:
+//  * a room message for the binding that holds our match (party) session carries the PS3 match (party) cookie; every
+//    other binding keeps index + 1, a session without a binding 0 (as before);
+//  * a received cookie 1..4 names binding cookie - 1 (as before: PC players), the PS3 match (party) cookie names the
+//    binding that holds our match (party) session; any other value names none (counted as before by the callers).
+// The two values are in no source or build of ours: the import reads them from the player's own PS3 1.19 EBOOT.elf
+// (u3mp/patcher/importer/ps3values.cpp, record kind 8 of u3-ps3-values.bin: match first, then party) and the launcher
+// puts that file into the game's /data. u3x_pv_load reads it once at start (rp_load, next to u3-session.key). Without
+// the file or the record the cookies are the index cookies only, as before v7.244 (PC-only play unchanged).
+// u3-ps3-values.bin (little endian): "U3PV", u32 version 1, then records: u32 kind, u32 count, u32 byte length, data.
+// ===== v7.244 pv begin =====
+extern "C" {
+U3H_IMPORT int64_t u3h_ps3_values_read(void *s, const uint8_t **data);
+U3H_IMPORT void u3h_fw_line(const char *a, uint32_t hex, int dig, const char *b, int32_t v);
+int u3x_onb_bound(void *be, uint8_t *ss);
+}
+namespace pv {
+constexpr uint32_t KIND_ROOM_COOKIES = 8;
+constexpr uintptr_t MATCH_SESSION = 0x17d6420, PARTY_SESSION = 0x17dc298;   // image offsets (LNB_SESS_MATCH / _PARTY)
+U3X_BSS uint32_t cookie[2];   // the PS3 game's cookies of its match and its party session; 0 = not supplied
+U3X_RO const char t_on[] = "PS3 room cookies (u3-ps3-values.bin) loaded";
+U3X_RO const char t_off[] = "no PS3 room cookies (u3-ps3-values.bin): index cookies only";
+[[gnu::always_inline]] inline uint32_t le32(const uint8_t *p) {
+    return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
+}
+// the cookie of binding k (k < 0: no binding) whose session is our match (which 0), party (1) or another one (-1)
+U3X_FN uint32_t cookie_out(int k, int which) {
+    if (k < 0) return 0;
+    if (which >= 0 && cookie[which]) return cookie[which];
+    return static_cast<uint32_t>(k) + 1;
+}
+// the binding a received cookie names (match_k / party_k: the bindings holding our match / party session, -1 none)
+U3X_FN int cookie_index(uint32_t c, int match_k, int party_k) {
+    if (c >= 1 && c <= 4) return static_cast<int>(c) - 1;
+    if (cookie[0] && c == cookie[0]) return match_k;
+    if (cookie[1] && c == cookie[1]) return party_k;
+    return -1;
+}
+}  // namespace pv
+
+// the room cookies of a values file (n bytes at b); 1 = taken. The first room-cookies record counts; it must hold two
+// different values that cannot be index cookies (above 4). Anything else, or a record past the end: none taken.
+extern "C" U3X_FN [[clang::minsize]] int u3x_pv_parse(const uint8_t *b, uint32_t n) {
+    pv::cookie[0] = pv::cookie[1] = 0;
+    if (!b || n < 8 || pv::le32(b) != 0x56503355u || pv::le32(b + 4) != 1) return 0;   // "U3PV", version 1
+    for (uint32_t at = 8; n - at >= 12;) {
+        const uint32_t kind = pv::le32(b + at), count = pv::le32(b + at + 4), len = pv::le32(b + at + 8);
+        if (len > n - at - 12) return 0;
+        if (kind == pv::KIND_ROOM_COOKIES) {
+            if (count != 2 || len != 8) return 0;
+            const uint32_t match = pv::le32(b + at + 12), party = pv::le32(b + at + 16);
+            if (match <= 4 || party <= 4 || match == party) return 0;
+            pv::cookie[0] = match;
+            pv::cookie[1] = party;
+            return 1;
+        }
+        at += 12 + len;
+    }
+    return 0;
+}
+
+// rp_load (C), once at start: /data/u3-ps3-values.bin's room cookies, and one line in boot.log
+extern "C" U3X_FN [[clang::minsize]] void u3x_pv_load(void *s) {
+    const uint8_t *b = nullptr;
+    const int64_t n = u3h_ps3_values_read(s, &b);
+    const int ok = n > 0 && u3x_pv_parse(b, static_cast<uint32_t>(n));
+    u3h_fw_line(ok ? pv::t_on : pv::t_off, 0, 0, nullptr, -1);
+}
+
+// G14 Create / Join / Search (u3x_onb_cookie): the cookie a room message for binding k carries
+extern "C" U3X_FN [[clang::minsize]] uint32_t u3x_room_cookie_out(void *be, int k) {
+    const uintptr_t base = onb_be(be).base;
+    const uint8_t *ss = k >= 0 ? onb_be(be).bind[k] : nullptr;
+    const int which = ss == reinterpret_cast<uint8_t *>(base + pv::MATCH_SESSION)   ? 0
+                      : ss == reinterpret_cast<uint8_t *>(base + pv::PARTY_SESSION) ? 1
+                                                                                   : -1;
+    return pv::cookie_out(k, which);
+}
+
+// G13 305 room joined, u3x_onb_by_cookie (310 search results): the binding a received cookie names, or -1
+extern "C" U3X_FN [[clang::minsize]] int u3x_room_cookie_index(void *be, uint32_t cookie) {
+    const uintptr_t base = onb_be(be).base;
+    return pv::cookie_index(cookie, u3x_onb_bound(be, reinterpret_cast<uint8_t *>(base + pv::MATCH_SESSION)),
+                            u3x_onb_bound(be, reinterpret_cast<uint8_t *>(base + pv::PARTY_SESSION)));
+}
+// ===== v7.244 pv end =====

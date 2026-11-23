@@ -1233,6 +1233,8 @@ __attribute__((visibility("hidden"))) void u3x_ec_enter(uintptr_t base,uint8_t *
 __attribute__((visibility("hidden"))) int u3x_film_action(uintptr_t base,const int32_t *event,volatile uint32_t *counters,uint64_t *boxes);
 __attribute__((visibility("hidden"))) int u3x_cinema_config_push(uintptr_t base,const uint64_t *r);
 /* end of r2 entries (p1) */
+/* v7.244: the PS3 room cookies from u3-ps3-values.bin (u3x_fixes.cpp, end of the file) */
+__attribute__((visibility("hidden"))) void u3x_pv_load(void *s);
 static void repl_loop119(uintptr_t base,ProfileState *s,uint8_t *np,uint8_t *pl);   /* agent C c008, agc_port.inc */
 static void emb_tick119(uintptr_t base,ProfileState *s);   /* agent C c011, agc_port.inc: PS3 f_27daa8 + f_64f288 emblem pass */
 static int emb_netinit119(uintptr_t base,ProfileState *s);   /* c011: PS3 NetInit f_27d610 + f_27d5b8 */
@@ -5170,6 +5172,9 @@ static const char rp_path[]=PLAT_DATA_DIR "/u3-rpcn.cfg",rp_host[]="u3.final.pro
  * EBOOT.elf and writes it (32 hex digits) to /data/u3-session.key; rp_load reads that file once. */
 static const char sk_path[]=PLAT_DATA_DIR "/u3-session.key";
 static uint8_t sm_keyb[16] EXT_BSS,sm_keyok EXT_BSS;
+/* v7.244: the import's PS3-only values (u3mp/patcher/importer/ps3values.cpp; the launcher copies the file to /data);
+ * rp_load has u3x_pv_load (C++) read it once, through u3h_ps3_values_read */
+static const char pv_path[]=PLAT_DATA_DIR "/u3-ps3-values.bin";
 
 static int rp_len(const char *t){int n=0;while(t[n])n++;return n;}
 static int rp_starts(const char *t,const char *k){while(*k)if(*t++!=*k++)return 0;return 1;}
@@ -5220,6 +5225,7 @@ static void rp_load(ProfileState *s){
  {char k[40];clear(k,sizeof(k));int64_t kf=plat_open(s,sk_path,0,0);   /* v7.118 */
   if(kf>=0){int64_t kn=plat_read(s,(int)kf,k,sizeof(k)-1);plat_close(s,(int)kf);sm_keyok=(uint8_t)u3x_session_key_parse(k,(int)kn,sm_keyb);}
   clear(k,sizeof(k));}
+ u3x_pv_load(s);   /* v7.244: the PS3 room cookies (u3-ps3-values.bin) */
  static char t[320] EXT_BSS;clear(t,sizeof(t));
  int64_t fd=plat_open(s,rp_path,0,0);if(fd<0)return;
  int64_t n=plat_read(s,(int)fd,t,sizeof(t)-1);plat_close(s,(int)fd);if(n<=0)return;
@@ -11513,6 +11519,13 @@ U3H int32_t u3h_pl_send(const void *data,uint32_t size,uint32_t ip,uint32_t port
 U3H int32_t u3h_pl_recv(uintptr_t base,void *buffer,uint32_t size,uint32_t *ip,uint32_t *port){return pl_recv_fn?pl_recv_fn(base,buffer,size,ip,port):-2;}   /* G11 */
 U3H void u3h_onb_addr_reset(void){onb_addr_reset();}   /* G13 */
 /* ===== end of r2 exports (p1) ===== */
+/* v7.244: /data/u3-ps3-values.bin read into game memory (16 KiB, allocated once) for u3x_pv_load; its length, -1 none */
+U3H int64_t u3h_ps3_values_read(void *s_,const uint8_t **data){
+ ProfileState *s=(ProfileState*)s_;static uint8_t *b EXT_BSS;*data=0;
+ if(!b)b=(uint8_t*)plat_alloc(0x4000u);if(!b)return -1;
+ int64_t fd=plat_open(s,pv_path,0,0);if(fd<0)return -1;
+ int64_t n=0;for(int64_t got;n<0x4000&&(got=plat_read(s,(int)fd,b+n,(uint64_t)(0x4000-n)))>0;)n+=got;
+ plat_close(s,(int)fd);*data=b;return n;}
 /* ===== u3x (C++): the generated assembly block is not published =====
  * The maintainer's build compiles u3x_fixes.cpp, together with private parts that are not in this repository,
  * to assembly and adds it here as one block (see README.md). Never add or commit such a block. */
