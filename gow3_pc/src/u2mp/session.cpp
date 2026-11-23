@@ -265,6 +265,10 @@ void add_tracker(uint32_t net_id, const std::string &name, bool local) {
     std::memcpy(t + 0x20, shown.c_str(), shown.size() + 1);
     std::memcpy(t + 0xa0, shown.c_str(), shown.size() + 1);  // message-list name
     put<uint32_t>(t + 0x120, net_id);
+    // The scoreboard/team lists read the money rank here; the tracker constructor never clears it.
+    const uint32_t rank = session::member_rank(net_id);
+    put<uint32_t>(t + 0x128, rank);
+    put<uint32_t>(t + 0x130, rank);
     put<uint32_t>(t + 0x238, 0);
     put<int32_t>(t + 0x23c, local ? -1 : int32_t(net_id));
     // The player-setup event matches slots by NpId: with every one empty, all of its entries land on
@@ -392,6 +396,7 @@ void return_from_leaving() {
         popped = true;
     }
     leaving_cleanup = 300;
+    *g(kMatchOver) = 0;
     if (popped) guest<void(U2MP_GUEST *)(void *)>(kMenuReset)(menu());
     if (lobby_returning) {
         set_net_sm(17);

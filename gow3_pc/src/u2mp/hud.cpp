@@ -13,6 +13,8 @@
 #include <cstring>
 #include <xmmintrin.h>
 
+#include <windows.h>
+
 #include "u2mp_internal.h"
 
 // The game's results depend on every float operation being rounded on its own.
@@ -37,6 +39,15 @@ template <typename T> void store(uint64_t address, T value) {
 }
 template <typename T> T global(uint64_t offset) { return load<T>(abs_of(offset)); }
 template <typename F> F guest(uint64_t offset) { return reinterpret_cast<F>(image.base + offset); }
+
+bool readable(uint64_t address, size_t bytes) {
+    if (!address || !bytes) return false;
+    MEMORY_BASIC_INFORMATION m{};
+    if (VirtualQuery(reinterpret_cast<const void *>(address), &m, sizeof m) != sizeof m) return false;
+    if (m.State != MEM_COMMIT || (m.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return false;
+    const uint64_t end = address + bytes;
+    return end >= address && end <= uint64_t(reinterpret_cast<uintptr_t>(m.BaseAddress)) + m.RegionSize;
+}
 
 // Integer arithmetic on game clocks wraps like the game's 32-bit registers do.
 int32_t wrap_sub(int32_t a, int32_t b) { return int32_t(uint32_t(a) - uint32_t(b)); }
@@ -591,18 +602,19 @@ void turf_war_panel(uint64_t set, uint64_t local) {
 
 // True when the flag's blink tag is set (a boolean value that is non-zero).
 bool blink_tag(uint64_t flag) {
+    if (!readable(flag, 0x70)) return false;
     uint64_t tags = load<uint64_t>(flag + 0x68);
-    if (!tags) return false;
+    if (!tags || !readable(tags, 0x10)) return false;
     uint64_t entries = load<uint64_t>(tags);
     uint32_t count = load<uint32_t>(tags + 8);
-    if (!entries || count < 1 || count > 4096) return false;
+    if (!entries || count < 1 || count > 4096 || !readable(entries, size_t(count) * 0x10)) return false;
     for (uint32_t i = 0; i < count; ++i) {
         uint64_t entry = entries + 0x10 * uint64_t(i);
         if (load<uint32_t>(entry) != 0xe9a3dd67) continue;
         uint64_t value = load<uint64_t>(entry + 8);
-        if (!value || load<uint16_t>(value) != 1) return false;
+        if (!value || !readable(value, 0x10) || load<uint16_t>(value) != 1) return false;
         uint64_t p = load<uint64_t>(value + 8);
-        return p && load<uint32_t>(p) != 0;
+        return p && readable(p, 4) && load<uint32_t>(p) != 0;
     }
     return false;
 }

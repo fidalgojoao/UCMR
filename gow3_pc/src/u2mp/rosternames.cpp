@@ -71,12 +71,10 @@ void fill_names() {
 // The loading screen's team lists read NetStatGame. The host builds it when the match starts;
 // a joiner does not, so its two lists stay empty. Rebuild it once from the slots it has.
 void ensure_stat_table() {
-    static bool tried = false;
     const unsigned char *table = image.at<unsigned char>(kStatTables[0]);
     uint32_t count = 0;
     std::memcpy(&count, table, sizeof count);
-    if (count || tried) return;
-    tried = true;
+    if (count) return;
     log("rosternames: NetStatGame table empty; rebuilding it from the slots");
     using BuildFn = void(U2MP_GUEST *)(void *);
     reinterpret_cast<BuildFn>(image.base + kBuildStats)(image.base + kStatTable);
